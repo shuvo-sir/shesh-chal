@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Shesh Chal",
+    "slug": "shesh-chal",
+    "scheme": "sheshchal",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.sheshchal.app"
+    },
+    "android": {
+      "package": "com.sheshchal.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1030"
+      }
+    },
+    "plugins": ["expo-router", "expo-font"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

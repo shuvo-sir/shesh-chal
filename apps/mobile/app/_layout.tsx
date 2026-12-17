@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import * as Font from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import {
+  NotoSansBengali_400Regular,
+  NotoSansBengali_700Bold,
+} from '@expo-google-fonts/noto-sans-bengali';
+import '../src/i18n';
+import { colors } from '../src/theme/colors';
+
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await Font.loadAsync({
+          NotoSansBengali_400Regular,
+          NotoSansBengali_700Bold,
+        });
+      } catch (e) {
+        console.warn('Font load failed, falling back to system fonts', e);
+      } finally {
+        if (!cancelled) {
+          setReady(true);
+          await SplashScreen.hideAsync();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!ready) {
+    return null;
+  }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.bgDeep },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="home" />
+      </Stack>
+    </SafeAreaProvider>
+  );
+}

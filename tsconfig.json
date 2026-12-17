@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./apps/mobile/src/*"],
+      "@shesh-chal/shared": ["./packages/shared/src/index.ts"],
+      "@shesh-chal/engine": ["./packages/engine/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/**/*.ts",
+    "apps/mobile/**/*.ts",
+    "apps/mobile/**/*.tsx"
+  ]
+}

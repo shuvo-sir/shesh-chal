@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+build/
+*.log
+.DS_Store
+.env
+.env.local
+coverage/
+.vscode/*
+!.vscode/extensions.json

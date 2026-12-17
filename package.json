@@ -1,0 +1,16 @@
+{
+  "name": "shesh-chal",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "test:engine": "npm --workspace @shesh-chal/engine run test",
+    "typecheck": "tsc -b --pretty",
+    "mobile": "npm --workspace @shesh-chal/mobile run start",
+    "mobile:android": "npm --workspace @shesh-chal/mobile run android",
+    "mobile:ios": "npm --workspace @shesh-chal/mobile run ios"
+  },
+  "devDependencies": {
+    "typescript": "~5.5.4"
+  }
+}

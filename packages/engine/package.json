@@ -1,0 +1,24 @@
+{
+  "name": "@shesh-chal/engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@shesh-chal/shared": "*"
+  },
+  "devDependencies": {
+    "vitest": "~2.1.0"
+  }
+}
