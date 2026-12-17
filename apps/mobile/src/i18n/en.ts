@@ -6,6 +6,8 @@ const en = {
   home: {
     title: 'Home',
     play: 'Play Now',
+    practice: 'Practice',
+    settings: 'Settings',
   },
   game: {
     yourTurn: 'Your turn',
@@ -13,6 +15,7 @@ const en = {
     draw: 'Draw',
     pass: 'Pass',
     shesh: 'Shesh!',
+    catch: 'Catch!',
     chooseColor: 'Choose a color',
     chooseTarget: 'Hand Swap — choose a target',
     stormPick: 'Storm — send a card',

@@ -6,6 +6,8 @@ const bn = {
   home: {
     title: 'হোম',
     play: 'খেলো',
+    practice: 'অনুশীলন',
+    settings: 'সেটিংস',
   },
   game: {
     yourTurn: 'তোমার পালা',
@@ -13,6 +15,7 @@ const bn = {
     draw: 'কার্ড তোলো',
     pass: 'পাস করো',
     shesh: 'শেষ!',
+    catch: 'ধরো!',
     chooseColor: 'রঙ বেছে নাও',
     chooseTarget: 'হাতবদল — কাকে বেছে নেবে?',
     stormPick: 'ঝড় — একটি কার্ড পাঠাও',

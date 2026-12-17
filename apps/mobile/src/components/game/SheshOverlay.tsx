@@ -7,11 +7,18 @@ import { typography } from '../../theme/typography';
 
 export function SheshOverlay({
   lang,
-  onAnnounce,
+  mode,
+  onAction,
+  targetName,
 }: {
   lang: string;
-  onAnnounce: () => void;
+  mode: 'announce' | 'catch';
+  onAction: () => void;
+  targetName?: string;
 }) {
+  const isCatch = mode === 'catch';
+  const buttonColor = isCatch ? colors.cardRed : colors.accent;
+  const textColor = isCatch ? '#FFFFFF' : '#1A1A1A';
   const { t } = useTranslation();
   const [secondsLeft, setSecondsLeft] = useState(2.5);
   useEffect(() => {
@@ -24,9 +31,21 @@ export function SheshOverlay({
   }, []);
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <Pressable style={styles.button} onPress={onAnnounce}>
-        <Text style={styles.buttonText}>{t('game.shesh')}</Text>
-        <Text style={styles.timer}>{secondsLeft.toFixed(1)}s</Text>
+      <Pressable
+        style={[styles.button, { backgroundColor: buttonColor }]}
+        onPress={onAction}
+      >
+        <Text style={[styles.buttonText, { color: textColor }]}>
+          {isCatch ? t('game.catch') : t('game.shesh')}
+        </Text>
+        {isCatch && targetName && (
+          <Text style={[styles.subText, { color: textColor }]}>
+            {targetName}
+          </Text>
+        )}
+        <Text style={[styles.timer, { color: textColor }]}>
+          {secondsLeft.toFixed(1)}s
+        </Text>
       </Pressable>
     </View>
   );
@@ -34,7 +53,8 @@ export function SheshOverlay({
 
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
-  button: { backgroundColor: colors.accent, borderRadius: 999, paddingVertical: spacing.xl, paddingHorizontal: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', elevation: 12 },
-  buttonText: { color: '#1A1A1A', fontFamily: typography.fontFamilyBnBold, fontWeight: '800', fontSize: 32 },
-  timer: { color: '#1A1A1A', fontSize: typography.sizes.sm, fontFamily: typography.fontFamilyEn, marginTop: 4, fontWeight: '700' },
+  button: { borderRadius: 999, paddingVertical: spacing.xl, paddingHorizontal: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', elevation: 12 },
+  buttonText: { fontFamily: typography.fontFamilyBnBold, fontWeight: '800', fontSize: 32 },
+  subText: { fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm, fontWeight: '700', marginTop: 4 },
+  timer: { fontSize: typography.sizes.sm, fontFamily: typography.fontFamilyEn, marginTop: 4, fontWeight: '700' },
 });

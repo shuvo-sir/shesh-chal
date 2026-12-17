@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { hasAnyLegalMove } from '@shesh-chal/engine';
 import { useGameStore } from '../../src/state/gameStore';
+import { useSettingsStore } from '../../src/state/settingsStore';
 import { OpponentSeat } from '../../src/components/game/OpponentSeat';
 import { DrawDiscardPile } from '../../src/components/game/DrawDiscardPile';
 import { CardHand } from '../../src/components/card/CardHand';
@@ -25,10 +26,13 @@ export default function GameScreen() {
   const humanPlayerId = useGameStore((store) => store.humanPlayerId);
   const apply = useGameStore((store) => store.apply);
   const startNewGame = useGameStore((store) => store.startNewGame);
+  const settings = useSettingsStore();
 
   useEffect(() => {
-    if (!state) startNewGame('practice', 2);
-  }, [state, startNewGame]);
+    if (!state) {
+      startNewGame('practice', settings.botCount, settings.difficulty);
+    }
+  }, []);
 
   if (!state) {
     return (
@@ -81,6 +85,16 @@ export default function GameScreen() {
     state.pending.shesh?.playerId === humanPlayerId &&
     !state.pending.shesh.announced &&
     !state.pending.shesh.caught;
+  const catchableBot =
+    state.phase === 'shesh_window' &&
+    state.pending.shesh &&
+    state.pending.shesh.playerId !== humanPlayerId &&
+    !state.pending.shesh.announced &&
+    !state.pending.shesh.caught
+      ? state.players.find(
+          (player) => player.id === state.pending.shesh?.playerId,
+        )
+      : undefined;
 
   return (
     <View style={styles.container}>
@@ -94,6 +108,11 @@ export default function GameScreen() {
         </Text>
         <Text style={styles.directionLabel}>
           {state.direction === 1 ? '→' : '←'}
+        </Text>
+      </View>
+      <View style={styles.difficultyBadge}>
+        <Text style={styles.difficultyText}>
+          {state.players.length - 1} bots · {useGameStore.getState().difficulty}
         </Text>
       </View>
       <View style={styles.opponents}>
@@ -199,8 +218,23 @@ export default function GameScreen() {
       {isSheshPlayer && (
         <SheshOverlay
           lang={lang}
-          onAnnounce={() =>
+          mode="announce"
+          onAction={() =>
             apply({ type: 'ANNOUNCE_SHESH', playerId: humanPlayerId })
+          }
+        />
+      )}
+      {catchableBot && (
+        <SheshOverlay
+          lang={lang}
+          mode="catch"
+          targetName={catchableBot.name}
+          onAction={() =>
+            apply({
+              type: 'CATCH_SHESH',
+              playerId: humanPlayerId,
+              targetPlayerId: catchableBot.id,
+            })
           }
         />
       )}
@@ -209,7 +243,10 @@ export default function GameScreen() {
           lang={lang}
           state={state}
           humanPlayerId={humanPlayerId}
-          onPlayAgain={() => startNewGame(state.mode, 2)}
+          onPlayAgain={() => {
+            const difficulty = useGameStore.getState().difficulty;
+            startNewGame('practice', settings.botCount, difficulty);
+          }}
           onHome={() => {
             useGameStore.getState().reset();
             router.replace('/home');
@@ -226,6 +263,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   turnLabel: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '700', fontSize: typography.sizes.md },
   directionLabel: { color: colors.accent, fontSize: typography.sizes.lg, fontWeight: '700' },
+  difficultyBadge: { alignItems: 'center', paddingVertical: spacing.xs },
+  difficultyText: { color: colors.textMuted, fontSize: typography.sizes.xs, fontFamily: typography.fontFamilyEn, textTransform: 'uppercase', letterSpacing: 1 },
   opponents: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: spacing.md, paddingVertical: spacing.md },
   tableArea: { alignItems: 'center', paddingVertical: spacing.xl },
   passHint: { marginTop: spacing.md, color: colors.accent, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.md, fontWeight: '700' },

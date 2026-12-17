@@ -9,12 +9,19 @@ import {
   NotoSansBengali_700Bold,
 } from '@expo-google-fonts/noto-sans-bengali';
 import '../src/i18n';
+import i18n from '../src/i18n';
+import { useSettingsStore } from '../src/state/settingsStore';
 import { colors } from '../src/theme/colors';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
+  const language = useSettingsStore((state) => state.language);
+
+  useEffect(() => {
+    void i18n.changeLanguage(language);
+  }, [language]);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +61,8 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="home" />
         <Stack.Screen name="game/index" />
+        <Stack.Screen name="practice" />
+        <Stack.Screen name="settings" />
       </Stack>
     </SafeAreaProvider>
   );
