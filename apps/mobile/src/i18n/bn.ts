@@ -5,8 +5,22 @@ const bn = {
   },
   home: {
     title: 'হোম',
-    play: 'খেলুন',
-    placeholder: 'ফেজ ৩-এ আসবে',
+    play: 'খেলো',
+  },
+  game: {
+    yourTurn: 'তোমার পালা',
+    botTurn: 'বটের পালা',
+    draw: 'কার্ড তোলো',
+    pass: 'পাস করো',
+    shesh: 'শেষ!',
+    chooseColor: 'রঙ বেছে নাও',
+    chooseTarget: 'হাতবদল — কাকে বেছে নেবে?',
+    stormPick: 'ঝড় — একটি কার্ড পাঠাও',
+    riddle: 'ধাঁধা',
+    win: 'তুমি জিতেছ!',
+    playAgain: 'আবার খেলো',
+    home: 'হোম',
+    cards: 'কার্ড',
   },
 } as const;
 

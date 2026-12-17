@@ -5,8 +5,22 @@ const en = {
   },
   home: {
     title: 'Home',
-    play: 'Play',
-    placeholder: 'Coming in Phase 3',
+    play: 'Play Now',
+  },
+  game: {
+    yourTurn: 'Your turn',
+    botTurn: "Bot's turn",
+    draw: 'Draw',
+    pass: 'Pass',
+    shesh: 'Shesh!',
+    chooseColor: 'Choose a color',
+    chooseTarget: 'Hand Swap — choose a target',
+    stormPick: 'Storm — send a card',
+    riddle: 'Riddle',
+    win: 'You Win!',
+    playAgain: 'Play Again',
+    home: 'Home',
+    cards: 'cards',
   },
 } as const;
 
