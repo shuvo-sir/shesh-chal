@@ -33,6 +33,12 @@ export default function HomeScreenRoute() {
       </Pressable>
       <Pressable
         style={styles.secondary}
+        onPress={() => router.push('/online')}
+      >
+        <Text style={styles.secondaryText}>Private room</Text>
+      </Pressable>
+      <Pressable
+        style={styles.secondary}
         onPress={() => router.push('/settings')}
       >
         <Text style={styles.secondaryText}>{t('home.settings')}</Text>

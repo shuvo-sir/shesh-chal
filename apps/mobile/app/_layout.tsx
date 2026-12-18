@@ -61,6 +61,11 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="home" />
         <Stack.Screen name="game/index" />
+        <Stack.Screen name="online/index" />
+        <Stack.Screen name="online/create" />
+        <Stack.Screen name="online/join" />
+        <Stack.Screen name="online/lobby" />
+        <Stack.Screen name="online/game" />
         <Stack.Screen name="practice" />
         <Stack.Screen name="settings" />
       </Stack>
