@@ -107,6 +107,60 @@ function parseAction(input: unknown, playerId: string): GameAction | null {
   }
 }
 
+async function finalizeStats(
+  admin: SupabaseClient,
+  state: GameState,
+  gameId: string,
+  playerId: string,
+): Promise<{ xpGained: number; achievements: string[] } | null> {
+  const { data: room, error: roomError } = await admin
+    .from('rooms')
+    .select('is_public')
+    .eq('id', state.roomId)
+    .maybeSingle();
+  if (roomError) {
+    console.error('match stats room lookup failed', roomError.code);
+    return null;
+  }
+
+  const { data, error } = await admin.rpc('finalize_game_stats', {
+    p_game_id: gameId,
+    p_room_id: state.roomId,
+    p_winner_id: state.winnerId,
+    p_mode: state.mode,
+    p_turn_count: state.turnCount,
+    p_players: state.players.map((player) => ({
+      id: player.id,
+      name: player.name,
+      cards_left: player.hand.length,
+    })),
+    p_verified: state.mode !== 'practice',
+    p_is_quick_match: state.mode === 'quick' || room?.is_public === true,
+  });
+  if (error) {
+    console.error('match stats finalization failed', error.code);
+    return null;
+  }
+
+  if (!isRecord(data) || !Array.isArray(data.players)) return null;
+  const playerResult = data.players.find(
+    (item: unknown) =>
+      isRecord(item) && item.player_id === playerId,
+  );
+  if (!isRecord(playerResult)) return null;
+
+  const achievements = Array.isArray(playerResult.unlocked_achievements)
+    ? playerResult.unlocked_achievements.filter(
+        (code: unknown): code is string => typeof code === 'string',
+      )
+    : [];
+  return {
+    xpGained:
+      typeof playerResult.xp_gained === 'number' ? playerResult.xp_gained : 0,
+    achievements,
+  };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -123,7 +177,7 @@ serve(async (req) => {
 
     const { data: gameRow, error: gameError } = await auth.admin
       .from('games')
-      .select('id, state, version')
+      .select('id, state, version, stats_finalized')
       .eq('id', body.game_id)
       .maybeSingle();
     if (gameError || !gameRow) return json({ error: 'game_not_found' }, 404);
@@ -132,6 +186,21 @@ serve(async (req) => {
     if (!currentState.players.some((player) => player.id === auth.user.id)) {
       return json({ error: 'not_a_player' }, 403);
     }
+    if (currentState.phase === 'ended') {
+      const stats = gameRow.stats_finalized
+        ? null
+        : await finalizeStats(
+            auth.admin,
+            currentState,
+            body.game_id,
+            auth.user.id,
+          );
+      return json({
+        view: getPlayerView(currentState, auth.user.id),
+        ...(stats ? { stats } : {}),
+      });
+    }
+
     const result = applyAction(currentState, action);
     if (!result.ok) return json({ error: result.error }, 400);
 
@@ -153,8 +222,21 @@ serve(async (req) => {
     );
     if (commitError) return json({ error: 'update_failed' }, 500);
     if (!committed) return json({ error: 'state_conflict' }, 409);
-    return json({ view: getPlayerView(updatedState, auth.user.id) });
-  } catch {
+    const stats =
+      currentState.phase !== 'ended' && updatedState.phase === 'ended'
+        ? await finalizeStats(
+            auth.admin,
+            updatedState,
+            body.game_id,
+            auth.user.id,
+          )
+        : null;
+    return json({
+      view: getPlayerView(updatedState, auth.user.id),
+      ...(stats ? { stats } : {}),
+    });
+  } catch (error) {
+    console.error('game-action request failed', error);
     return json({ error: 'internal_error' }, 500);
   }
 });

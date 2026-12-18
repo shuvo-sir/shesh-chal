@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { hasAnyLegalMove } from '@shesh-chal/engine';
 import { useGameStore } from '../../src/state/gameStore';
 import { useSettingsStore } from '../../src/state/settingsStore';
+import { useProfileStore } from '../../src/state/profileStore';
 import { OpponentSeat } from '../../src/components/game/OpponentSeat';
 import { DrawDiscardPile } from '../../src/components/game/DrawDiscardPile';
 import { CardHand } from '../../src/components/card/CardHand';
@@ -27,6 +28,7 @@ export default function GameScreen() {
   const apply = useGameStore((store) => store.apply);
   const startNewGame = useGameStore((store) => store.startNewGame);
   const settings = useSettingsStore();
+  const matchReward = useProfileStore((store) => store.matchReward);
 
   useEffect(() => {
     if (!state) {
@@ -251,6 +253,9 @@ export default function GameScreen() {
             useGameStore.getState().reset();
             router.replace('/home');
           }}
+          xpGained={matchReward?.xpGained}
+          achievements={matchReward?.achievements}
+          onProfile={() => router.push('/profile')}
         />
       )}
     </View>

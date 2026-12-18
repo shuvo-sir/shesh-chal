@@ -36,6 +36,6 @@ for (const file of readdirSync(engineSource)) {
 for (const file of readdirSync(sharedSource)) {
   if (!file.endsWith('.ts')) continue;
   let content = readFileSync(join(sharedSource, file), 'utf-8');
-  content = content.replace(/from '\.\/cards'/g, "from './cards.ts'");
+  content = content.replace(/from '\.\/([^']+)'/g, "from './$1.ts'");
   writeFileSync(join(target, 'shared', file), content);
 }

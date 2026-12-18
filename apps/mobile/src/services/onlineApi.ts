@@ -10,7 +10,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-async function invokeFn<T>(
+export async function invokeFn<T>(
   name: string,
   body: Record<string, unknown>,
 ): Promise<T> {
@@ -65,6 +65,13 @@ export async function startGame(
   return invokeFn('start-game', { room_id: roomId });
 }
 
+export async function quickMatch(
+  name?: string,
+): Promise<{ room_id: string; code: string; game_id: string | null }> {
+  await ensureAuth();
+  return invokeFn('quick-match', name ? { name } : {});
+}
+
 export async function leaveRoom(roomId: string): Promise<void> {
   await ensureAuth();
   await invokeFn<{ ok: true }>('leave-room', { room_id: roomId });
@@ -73,7 +80,10 @@ export async function leaveRoom(roomId: string): Promise<void> {
 export async function sendGameAction(
   gameId: string,
   action: GameAction,
-): Promise<{ view: PlayerView }> {
+): Promise<{
+  view: PlayerView;
+  stats?: { xpGained: number; achievements: string[] };
+}> {
   await ensureAuth();
   return invokeFn('game-action', { game_id: gameId, action });
 }

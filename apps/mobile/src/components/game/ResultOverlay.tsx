@@ -9,14 +9,20 @@ export function ResultOverlay({
   lang,
   state,
   humanPlayerId,
+  xpGained,
+  achievements = [],
   onPlayAgain,
   onHome,
+  onProfile,
 }: {
   lang: string;
   state: GameState;
   humanPlayerId: string;
+  xpGained?: number;
+  achievements?: string[];
   onPlayAgain: () => void;
   onHome: () => void;
+  onProfile?: () => void;
 }) {
   const { t } = useTranslation();
   const winner = state.players.find((player) => player.id === state.winnerId);
@@ -41,6 +47,21 @@ export function ResultOverlay({
               </View>
             ))}
           </View>
+          {typeof xpGained === 'number' && (
+            <Text style={styles.reward}>
+              {t('progression.xpEarned', { xp: xpGained })}
+            </Text>
+          )}
+          {achievements.length > 0 && (
+            <Text style={styles.achievement}>
+              {t('progression.achievementUnlocked')}
+            </Text>
+          )}
+          {onProfile && (
+            <Pressable onPress={onProfile} style={styles.button}>
+              <Text style={styles.buttonText}>{t('progression.viewProfile')}</Text>
+            </Pressable>
+          )}
           <Pressable onPress={onPlayAgain} style={[styles.button, styles.primary]}>
             <Text style={[styles.buttonText, styles.primaryText]}>{t('game.playAgain')}</Text>
           </Pressable>
@@ -62,6 +83,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   name: { color: colors.textPrimary, fontFamily: typography.fontFamilyBn, fontSize: typography.sizes.md },
   count: { color: colors.accent, fontFamily: typography.fontFamilyEn, fontSize: typography.sizes.md, fontWeight: '700' },
+  reward: { color: colors.success, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.md, fontWeight: '700', marginBottom: spacing.sm },
+  achievement: { color: colors.accent, fontFamily: typography.fontFamilyBnBold, marginBottom: spacing.sm },
   button: { width: '100%', backgroundColor: colors.bgCard, paddingVertical: spacing.lg, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
   primary: { backgroundColor: colors.accent },
   buttonText: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '700', fontSize: typography.sizes.md },

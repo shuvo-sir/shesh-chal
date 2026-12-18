@@ -11,7 +11,9 @@ import {
   type RiddleProvider,
 } from '@shesh-chal/engine';
 import { RIDDLES } from '../data/riddles';
+import { recordPracticeMatch } from '../services/profileApi';
 import { useHistoryStore } from './historyStore';
+import { useProfileStore } from './profileStore';
 
 interface GameStore {
   state: GameState | null;
@@ -27,6 +29,16 @@ interface GameStore {
 }
 
 let riddleCounter = 0;
+function createUuid(): string {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
 const riddleProvider: RiddleProvider = {
   next: () => {
     const riddle = RIDDLES[riddleCounter % RIDDLES.length];
@@ -218,6 +230,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     clearBotTimer();
     lastScheduledShesh = null;
     riddleCounter = 0;
+    useProfileStore.getState().setMatchReward(null);
+    useProfileStore.getState().setPracticeSyncError(null);
     const players = [
       { id: 'human', name: 'You' },
       ...Array.from({ length: botCount }, (_, index) => ({
@@ -226,7 +240,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       })),
     ];
     const state = createGame({
-      gameId: `local-${Date.now()}`,
+      gameId: createUuid(),
       roomId: 'local',
       mode,
       players,
@@ -263,6 +277,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
           humanFinalCards: human.hand.length,
           turnsPlayed: result.state.turnCount,
         });
+        if (result.state.mode === 'practice') {
+          void recordPracticeMatch({
+            gameId: result.state.gameId,
+            won: winner.id === human.id,
+            turnCount: result.state.turnCount,
+          })
+            .then((reward) => {
+              useProfileStore.getState().setMatchReward(reward);
+              void useProfileStore.getState().refreshProfile();
+              void useProfileStore.getState().refreshAchievements();
+              void useProfileStore.getState().refreshHistory();
+              void useProfileStore.getState().refreshDaily();
+            })
+            .catch((error: unknown) => {
+              useProfileStore.getState().setPracticeSyncError(
+                error instanceof Error ? error.message : String(error),
+              );
+            });
+        }
       }
     }
     scheduleNextStep(

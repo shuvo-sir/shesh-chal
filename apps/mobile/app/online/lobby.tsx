@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { startGame } from '../../src/services/onlineApi';
 import { useRoomStore } from '../../src/state/roomStore';
 import { colors } from '../../src/theme/colors';
@@ -15,9 +16,13 @@ export default function LobbyScreen() {
   const myId = useRoomStore((state) => state.myId);
   const players = useRoomStore((state) => state.players);
   const gameId = useRoomStore((state) => state.gameId);
+  const isPublic = useRoomStore((state) => state.isPublic);
   const error = useRoomStore((state) => state.error);
   const setReady = useRoomStore((state) => state.setReady);
   const leave = useRoomStore((state) => state.leave);
+  const startPresence = useRoomStore((state) => state.startPresence);
+  const stopPresence = useRoomStore((state) => state.stopPresence);
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const me = players.find((player) => player.player_id === myId);
   const isHost = hostId === myId;
@@ -26,6 +31,14 @@ export default function LobbyScreen() {
   useEffect(() => {
     if (gameId) router.replace('/online/game');
   }, [gameId, router]);
+
+  useEffect(() => {
+    if (!roomId) return;
+    void startPresence();
+    return () => {
+      void stopPresence();
+    };
+  }, [roomId, startPresence, stopPresence]);
 
   const onStart = async () => {
     if (!roomId) return;
@@ -50,31 +63,46 @@ export default function LobbyScreen() {
   };
 
   if (!roomId) {
-    return <View style={styles.center}><Text style={styles.text}>No room selected.</Text></View>;
+    return <View style={styles.center}><Text style={styles.text}>{t('lobby.noRoom')}</Text></View>;
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Room lobby</Text>
-      <Text style={styles.codeLabel}>Room code</Text>
+      <Text style={styles.title}>{t('lobby.title')}</Text>
+      <Text style={styles.codeLabel}>{t('lobby.roomCode')}</Text>
       <Text selectable style={styles.code}>{code}</Text>
-      <Text style={styles.section}>Players · {players.length}</Text>
+      <Text style={styles.section}>{t('lobby.players', { count: players.length })}</Text>
+      {isPublic && players.length < 2 && (
+        <Text style={styles.waiting}>{t('online.waitingOpponent')}</Text>
+      )}
       {players.map((player) => (
         <View key={player.player_id} style={styles.player}>
-          <Text style={styles.playerName}>{player.name}{player.player_id === hostId ? ' · Host' : ''}</Text>
-          <Text style={player.ready ? styles.ready : styles.waiting}>{player.ready ? 'Ready' : 'Not ready'}</Text>
+          <Text style={styles.playerName}>
+            {player.name}
+            {player.player_id === hostId ? ` · ${t('online.host')}` : ''}
+            {(!player.connected ||
+              !Number.isFinite(Date.parse(player.last_seen_at)) ||
+              Date.now() - Date.parse(player.last_seen_at) > 30000)
+              ? ` · ${t('online.offline')}`
+              : ''}
+          </Text>
+          <Text style={player.ready ? styles.ready : styles.waiting}>
+            {player.ready ? t('online.ready') : t('online.notReady')}
+          </Text>
         </View>
       ))}
       {!!error && <Text style={styles.error}>{error}</Text>}
-      <Pressable disabled={!me || busy} style={styles.button} onPress={() => void setReady(!me?.ready).catch((cause) => useRoomStore.setState({ error: String(cause) }))}>
-        <Text style={styles.buttonText}>{me?.ready ? 'Cancel ready' : 'Ready'}</Text>
-      </Pressable>
-      {isHost && (
-        <Pressable disabled={!canStart || busy} style={[styles.button, (!canStart || busy) && styles.disabled]} onPress={() => void onStart()}>
-          {busy ? <ActivityIndicator color={colors.bgDeep} /> : <Text style={styles.buttonText}>Start game</Text>}
+      {!isPublic && (
+        <Pressable disabled={!me || busy} style={styles.button} onPress={() => void setReady(!me?.ready).catch((cause) => useRoomStore.setState({ error: String(cause) }))}>
+          <Text style={styles.buttonText}>{me?.ready ? t('lobby.cancelReady') : t('online.ready')}</Text>
         </Pressable>
       )}
-      <Pressable style={styles.back} onPress={() => void onLeave()}><Text style={styles.backText}>Leave lobby</Text></Pressable>
+      {isHost && !isPublic && (
+        <Pressable disabled={!canStart || busy} style={[styles.button, (!canStart || busy) && styles.disabled]} onPress={() => void onStart()}>
+          {busy ? <ActivityIndicator color={colors.bgDeep} /> : <Text style={styles.buttonText}>{t('lobby.start')}</Text>}
+        </Pressable>
+      )}
+      <Pressable style={styles.back} onPress={() => void onLeave()}><Text style={styles.backText}>{t('lobby.leave')}</Text></Pressable>
     </View>
   );
 }

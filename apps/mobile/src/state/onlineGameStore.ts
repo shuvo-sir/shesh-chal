@@ -2,6 +2,12 @@ import { create } from 'zustand';
 import type { GameAction, PlayerView } from '@shesh-chal/engine';
 import { getMyView, sendGameAction } from '../services/onlineApi';
 import { ensureAuth, supabase } from '../services/supabase';
+import { useProfileStore } from './profileStore';
+
+interface MatchReward {
+  xpGained: number;
+  achievements: string[];
+}
 
 interface OnlineGameStore {
   gameId: string | null;
@@ -9,6 +15,7 @@ interface OnlineGameStore {
   myId: string | null;
   error: string | null;
   busy: boolean;
+  matchReward: MatchReward | null;
   subscribe: (gameId: string) => Promise<void>;
   send: (action: GameAction) => Promise<void>;
   leave: () => void;
@@ -22,13 +29,22 @@ export const useOnlineGameStore = create<OnlineGameStore>((set, get) => ({
   myId: null,
   error: null,
   busy: false,
+  matchReward: null,
 
   subscribe: async (gameId) => {
     try {
       const myId = await ensureAuth();
       const initial = await getMyView(gameId);
       if (!initial) throw new Error('game_view_not_found');
-      set({ gameId, view: initial, myId, error: null, busy: false });
+      set({
+        gameId,
+        view: initial,
+        myId,
+        error: null,
+        busy: false,
+        matchReward: null,
+      });
+      useProfileStore.getState().setMatchReward(null);
       if (gameChannel) await supabase.removeChannel(gameChannel);
       gameChannel = supabase
         .channel(`gameview:${gameId}:${myId}`)
@@ -67,7 +83,17 @@ export const useOnlineGameStore = create<OnlineGameStore>((set, get) => ({
     set({ busy: true, error: null });
     try {
       const response = await sendGameAction(gameId, action);
-      set({ view: response.view, busy: false });
+      set({
+        view: response.view,
+        busy: false,
+        matchReward: response.stats ?? get().matchReward,
+      });
+      if (response.stats) {
+        useProfileStore.getState().setMatchReward(response.stats);
+        void useProfileStore.getState().refreshProfile();
+        void useProfileStore.getState().refreshAchievements();
+        void useProfileStore.getState().refreshHistory();
+      }
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : String(error),
@@ -81,6 +107,13 @@ export const useOnlineGameStore = create<OnlineGameStore>((set, get) => ({
       void supabase.removeChannel(gameChannel);
       gameChannel = null;
     }
-    set({ gameId: null, view: null, myId: null, error: null, busy: false });
+    set({
+      gameId: null,
+      view: null,
+      myId: null,
+      error: null,
+      busy: false,
+      matchReward: null,
+    });
   },
 }));

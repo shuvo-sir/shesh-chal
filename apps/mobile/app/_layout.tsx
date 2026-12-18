@@ -11,6 +11,8 @@ import {
 import '../src/i18n';
 import i18n from '../src/i18n';
 import { useSettingsStore } from '../src/state/settingsStore';
+import { ensureAuth } from '../src/services/supabase';
+import { useProfileStore } from '../src/state/profileStore';
 import { colors } from '../src/theme/colors';
 
 void SplashScreen.preventAutoHideAsync();
@@ -22,6 +24,16 @@ export default function RootLayout() {
   useEffect(() => {
     void i18n.changeLanguage(language);
   }, [language]);
+
+  useEffect(() => {
+    void ensureAuth()
+      .then(() => useProfileStore.getState().refreshProfile())
+      .catch((error: unknown) => {
+        useProfileStore.getState().setError(
+          error instanceof Error ? error.message : String(error),
+        );
+      });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +78,9 @@ export default function RootLayout() {
         <Stack.Screen name="online/join" />
         <Stack.Screen name="online/lobby" />
         <Stack.Screen name="online/game" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="leaderboard" />
+        <Stack.Screen name="quick-match" />
         <Stack.Screen name="practice" />
         <Stack.Screen name="settings" />
       </Stack>

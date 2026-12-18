@@ -8,6 +8,7 @@ export interface RoomPlayer {
   ready: boolean;
   connected: boolean;
   seat: number;
+  last_seen_at: string;
 }
 
 export interface RoomState {
@@ -16,15 +17,19 @@ export interface RoomState {
   hostId: string | null;
   status: 'lobby' | 'playing' | 'ended' | null;
   gameId: string | null;
+  isPublic: boolean;
   players: RoomPlayer[];
   myId: string | null;
   error: string | null;
   subscribe: (roomId: string) => Promise<void>;
   setReady: (ready: boolean) => Promise<void>;
+  startPresence: () => Promise<void>;
+  stopPresence: () => Promise<void>;
   leave: () => Promise<void>;
 }
 
 let roomChannel: ReturnType<typeof supabase.channel> | null = null;
+let presenceTimer: ReturnType<typeof setInterval> | null = null;
 
 export const useRoomStore = create<RoomState>((set, get) => ({
   roomId: null,
@@ -32,6 +37,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   hostId: null,
   status: null,
   gameId: null,
+  isPublic: false,
   players: [],
   myId: null,
   error: null,
@@ -44,12 +50,12 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     ] = await Promise.all([
       supabase
         .from('rooms')
-        .select('id, code, host_id, status, game_id')
+        .select('id, code, host_id, status, game_id, is_public')
         .eq('id', roomId)
         .maybeSingle(),
       supabase
         .from('room_players')
-        .select('player_id, name, ready, connected, seat')
+        .select('player_id, name, ready, connected, seat, last_seen_at')
         .eq('room_id', roomId)
         .order('seat', { ascending: true }),
     ]);
@@ -62,6 +68,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       hostId: room.host_id,
       status: room.status as RoomState['status'],
       gameId: room.game_id,
+      isPublic: room.is_public,
       players: (players ?? []) as RoomPlayer[],
       myId,
       error: null,
@@ -81,7 +88,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
         async () => {
           const { data, error } = await supabase
             .from('room_players')
-            .select('player_id, name, ready, connected, seat')
+            .select('player_id, name, ready, connected, seat, last_seen_at')
             .eq('room_id', roomId)
             .order('seat', { ascending: true });
           if (error) {
@@ -129,7 +136,42 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     if (error) throw new Error(error.message);
   },
 
+  startPresence: async () => {
+    if (presenceTimer) clearInterval(presenceTimer);
+    const updatePresence = async () => {
+      const { roomId } = get();
+      if (!roomId) return;
+      const { error } = await supabase.rpc('set_room_presence', {
+        p_room_id: roomId,
+        p_connected: true,
+      });
+      if (error) set({ error: error.message });
+    };
+    await updatePresence();
+    presenceTimer = setInterval(() => {
+      void updatePresence();
+    }, 15000);
+  },
+
+  stopPresence: async () => {
+    if (presenceTimer) {
+      clearInterval(presenceTimer);
+      presenceTimer = null;
+    }
+    const { roomId } = get();
+    if (!roomId) return;
+    const { error } = await supabase.rpc('set_room_presence', {
+      p_room_id: roomId,
+      p_connected: false,
+    });
+    if (error) set({ error: error.message });
+  },
+
   leave: async () => {
+    if (presenceTimer) {
+      clearInterval(presenceTimer);
+      presenceTimer = null;
+    }
     const { roomId } = get();
     if (roomId) await leaveRoomApi(roomId);
     if (roomChannel) {
@@ -142,6 +184,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       hostId: null,
       status: null,
       gameId: null,
+      isPublic: false,
       players: [],
       myId: null,
       error: null,
