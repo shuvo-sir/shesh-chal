@@ -1,6 +1,7 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Card } from '@shesh-chal/shared';
 import { useTranslation } from 'react-i18next';
+import { triggerFeedback } from '../../services/feedback';
 import { CardFace } from '../card/CardFace';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
@@ -24,7 +25,15 @@ export function StormSelectorModal({
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={styles.row}>
               {hand.map((card) => (
-                <Pressable key={card.id} onPress={() => onSelect(card.id)} style={styles.slot}>
+                <Pressable
+                  key={card.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    triggerFeedback('storm', 'medium');
+                    onSelect(card.id);
+                  }}
+                  style={styles.slot}
+                >
                   <CardFace card={card} lang={lang} width={72} />
                 </Pressable>
               ))}

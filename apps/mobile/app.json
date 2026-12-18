@@ -6,17 +6,38 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.sheshchal.app"
+      "bundleIdentifier": "com.sheshchal.app",
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.sheshchal.app",
+      "versionCode": 1,
+      "permissions": ["VIBRATE"],
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B1030"
       }
     },
-    "plugins": ["expo-router", "expo-font"],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-audio",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 260,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B1030"
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true
     }

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PendingRiddle } from '@shesh-chal/engine';
 import { RIDDLES } from '../../data/riddles';
+import { useTranslation } from 'react-i18next';
+import { triggerFeedback } from '../../services/feedback';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
@@ -19,6 +21,7 @@ export function RiddleModal({
   onAnswer: (optionIndex: number) => void;
   onTimeout: () => void;
 }) {
+  const { t } = useTranslation();
   const [secondsLeft, setSecondsLeft] = useState(TIMER_MS / 1000);
   useEffect(() => {
     const start = Date.now();
@@ -42,11 +45,19 @@ export function RiddleModal({
     <Modal transparent animationType="fade" visible>
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          <Text style={styles.timer}>{secondsLeft}s</Text>
-          <Text style={styles.title}>{lang === 'bn' ? 'ধাঁধা' : 'Riddle'}</Text>
+          <Text style={styles.timer}>{t('game.seconds', { count: secondsLeft })}</Text>
+          <Text style={styles.title}>{t('game.riddle')}</Text>
           <Text style={styles.question}>{question}</Text>
           {options.map((option, index) => (
-            <Pressable key={index} onPress={() => onAnswer(index)} style={styles.option}>
+            <Pressable
+              key={index}
+              accessibilityRole="button"
+              onPress={() => {
+                triggerFeedback('click', 'selection');
+                onAnswer(index);
+              }}
+              style={styles.option}
+            >
               <Text style={styles.optionText}>{option}</Text>
             </Pressable>
           ))}

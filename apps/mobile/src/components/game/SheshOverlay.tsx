@@ -1,17 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { triggerFeedback } from '../../services/feedback';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
 export function SheshOverlay({
-  lang,
   mode,
   onAction,
   targetName,
 }: {
-  lang: string;
   mode: 'announce' | 'catch';
   onAction: () => void;
   targetName?: string;
@@ -21,32 +20,59 @@ export function SheshOverlay({
   const textColor = isCatch ? '#FFFFFF' : '#1A1A1A';
   const { t } = useTranslation();
   const [secondsLeft, setSecondsLeft] = useState(2.5);
+  const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     const start = Date.now();
     const interval = setInterval(() => {
       const elapsed = (Date.now() - start) / 1000;
       setSecondsLeft(Math.max(0, 2.5 - elapsed));
     }, 100);
-    return () => clearInterval(interval);
-  }, []);
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1.08,
+          duration: 450,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 450,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animation.start();
+    triggerFeedback(isCatch ? 'error' : 'shesh', isCatch ? 'warning' : 'medium');
+    return () => {
+      clearInterval(interval);
+      animation.stop();
+    };
+  }, [isCatch, pulse]);
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <Pressable
-        style={[styles.button, { backgroundColor: buttonColor }]}
-        onPress={onAction}
-      >
-        <Text style={[styles.buttonText, { color: textColor }]}>
-          {isCatch ? t('game.catch') : t('game.shesh')}
-        </Text>
-        {isCatch && targetName && (
-          <Text style={[styles.subText, { color: textColor }]}>
-            {targetName}
+      <Animated.View style={{ transform: [{ scale: pulse }] }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isCatch ? t('game.catch') : t('game.shesh')}
+          style={[styles.button, { backgroundColor: buttonColor }]}
+          onPress={() => {
+            triggerFeedback('click', 'selection');
+            onAction();
+          }}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            {isCatch ? t('game.catch') : t('game.shesh')}
           </Text>
-        )}
-        <Text style={[styles.timer, { color: textColor }]}>
-          {secondsLeft.toFixed(1)}s
-        </Text>
-      </Pressable>
+          {isCatch && targetName && (
+            <Text style={[styles.subText, { color: textColor }]}>
+              {targetName}
+            </Text>
+          )}
+          <Text style={[styles.timer, { color: textColor }]}>
+              {t('game.seconds', { count: Number(secondsLeft.toFixed(1)) })}
+          </Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }

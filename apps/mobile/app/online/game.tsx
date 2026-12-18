@@ -1,11 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { COLORS, COLOR_META, type Card } from '@shesh-chal/shared';
 import { isCardLegal } from '@shesh-chal/engine';
 import type { GameAction, PlayerView } from '@shesh-chal/engine';
 import { CardFace } from '../../src/components/card/CardFace';
+import { OpponentSeat } from '../../src/components/game/OpponentSeat';
+import { ResultOverlay } from '../../src/components/game/ResultOverlay';
+import { TableBackground } from '../../src/components/game/TableBackground';
+import { Toast } from '../../src/components/game/Toast';
+import { RIDDLES } from '../../src/data/riddles';
+import { useResponsive } from '../../src/hooks/useResponsive';
+import { triggerFeedback } from '../../src/services/feedback';
 import { useOnlineGameStore } from '../../src/state/onlineGameStore';
 import { useRoomStore } from '../../src/state/roomStore';
 import { useProfileStore } from '../../src/state/profileStore';
@@ -28,9 +36,13 @@ export default function OnlineGameScreen() {
   const startPresence = useRoomStore((state) => state.startPresence);
   const stopPresence = useRoomStore((state) => state.stopPresence);
   const matchReward = useOnlineGameStore((state) => state.matchReward);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const { width, horizontalPadding, cardWidth, overlapFor, isLandscape } = useResponsive();
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const gameId = params.gameId ?? roomGameId;
+  const dismissToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
     if (gameId) void subscribe(gameId);
@@ -88,6 +100,20 @@ export default function OnlineGameScreen() {
     }
   }, [gameId, myId, send, view]);
 
+  useEffect(() => {
+    if (!error) return;
+    const normalized = error.toUpperCase();
+    const message = normalized.includes('NOT_YOUR_TURN')
+      ? t('game.notYourTurn')
+      : normalized.includes('CARD_NOT_LEGAL') ||
+          normalized.includes('INVALID_MOVE')
+        ? t('online.invalidMove')
+        : normalized.includes('CANNOT_DRAW_WHEN_LEGAL_MOVE_EXISTS')
+          ? t('game.drawBeforePass')
+          : t('online.error');
+    setToast(message);
+  }, [error, t]);
+
   const me = view?.players.find((player) => player.id === myId);
   const current = view?.players[view.currentPlayerIndex];
   const topDiscard = view?.discardPile[view.discardPile.length - 1];
@@ -98,12 +124,36 @@ export default function OnlineGameScreen() {
   );
 
   const act = (action: GameAction) => {
-    if (!myId) return;
+    if (!myId) {
+      setToast(t('game.somethingWentWrong'));
+      return;
+    }
     void send(action);
   };
 
   const play = (card: Card) => {
-    if (!myId) return;
+    if (!myId) {
+      setToast(t('game.somethingWentWrong'));
+      return;
+    }
+    if (!legalCards.has(card.id)) {
+      setToast(t('online.invalidMove'));
+      return;
+    }
+    triggerFeedback(
+      card.kind === 'wild' && card.action === 'storm'
+        ? 'storm'
+        : card.kind === 'wild' && card.action === 'handswap'
+          ? 'flip'
+          : card.kind === 'action' && card.action === 'reverse'
+            ? 'reverse'
+            : card.kind === 'action' && card.action === 'skip'
+              ? 'skip'
+              : card.kind === 'wild' && card.action === 'riddle'
+                ? 'click'
+                : 'play',
+      'medium',
+    );
     setSelectedCard(card);
     act({ type: 'PLAY_CARD', playerId: myId, cardId: card.id });
   };
@@ -111,7 +161,11 @@ export default function OnlineGameScreen() {
   if (!view || !me || !myId) {
     return (
       <View style={styles.center}>
-        {error ? <Text style={styles.error}>{error}</Text> : <ActivityIndicator size="large" color={colors.accent} />}
+        {error ? (
+          <Text style={styles.error}>{t('online.error')}</Text>
+        ) : (
+          <ActivityIndicator size="large" color={colors.accent} />
+        )}
       </View>
     );
   }
@@ -126,19 +180,50 @@ export default function OnlineGameScreen() {
   const catchable = phase === 'shesh_window' && pending.shesh && pending.shesh.playerId !== myId && !pending.shesh.announced && !pending.shesh.caught;
   const otherPlayers = view.players.filter((player) => player.id !== myId);
 
+  const overlap = overlapFor(me.hand.length, width - horizontalPadding * 2);
+  const leave = async () => {
+    try {
+      await leaveRoom();
+      leaveGame();
+      router.replace('/home');
+    } catch {
+      setToast(t('online.error'));
+    }
+  };
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { width: Math.min(width, 1000) }]}>
+      <TableBackground />
       <View style={styles.header}>
         <Text style={styles.headerText}>{current?.id === myId ? t('game.yourTurn') : t('game.otherTurn', { name: current?.name ?? '' })}</Text>
-        <Text style={styles.headerText}>{view.direction === 1 ? '→' : '←'} · {view.phase}</Text>
+        <Text
+          accessibilityLabel={view.direction === 1 ? t('game.directionForward') : t('game.directionBackward')}
+          style={styles.headerText}
+        >
+          {view.direction === 1 ? '→' : '←'} · {phaseLabel(phase, t)}
+        </Text>
       </View>
-      {!!error && <Text style={styles.error}>{error}</Text>}
       <View style={styles.opponents}>
-        {otherPlayers.map((player) => <Text key={player.id} style={styles.player}>{player.name} · {player.handCount} cards</Text>)}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.opponentRow, { paddingHorizontal: horizontalPadding }]}
+        >
+          {otherPlayers.map((player) => (
+            <OpponentSeat
+              key={player.id}
+              player={player}
+              isCurrent={current?.id === player.id}
+              offline={!player.connected}
+            />
+          ))}
+        </ScrollView>
       </View>
-      <View style={styles.table}>
-        {topDiscard && <CardFace card={topDiscard} lang="en" width={84} />}
-        <Text style={styles.activeColor}>Color: {COLOR_META[view.activeColor].en} · Deck {view.drawPileCount}</Text>
+      <View style={[styles.table, isLandscape && styles.tableLandscape]}>
+        {topDiscard && <CardFace card={topDiscard} lang={lang} width={cardWidth} />}
+        <Text style={styles.activeColor}>
+          {t('game.activeColor', { color: t(`cards.${view.activeColor}`) })} · {t('game.deckCount', { count: view.drawPileCount })}
+        </Text>
         {canPlay && !legalCards.size && !view.drewThisTurn && (
           <ActionButton label={t('game.draw')} disabled={busy} onPress={() => act({ type: 'DRAW_CARD', playerId: myId })} />
         )}
@@ -147,7 +232,7 @@ export default function OnlineGameScreen() {
       {waitingForColor && (
         <View style={styles.actionPanel}>
           <Text style={styles.section}>{t('game.chooseColor')}</Text>
-          <View style={styles.row}>{COLORS.map((color) => <ActionButton key={color} label={COLOR_META[color].en} disabled={busy} color={COLOR_META[color].hex} onPress={() => { act({ type: 'CHOOSE_COLOR', playerId: myId, color }); setSelectedCard(null); }} />)}</View>
+          <View style={styles.row}>{COLORS.map((color) => <ActionButton key={color} label={t(`cards.${color}`)} disabled={busy} color={COLOR_META[color].hex} onPress={() => { act({ type: 'CHOOSE_COLOR', playerId: myId, color }); setSelectedCard(null); }} />)}</View>
         </View>
       )}
       {waitingForSwap && (
@@ -159,78 +244,164 @@ export default function OnlineGameScreen() {
       {waitingForStorm && (
         <Text style={styles.section}>{t('online.chooseStormCard')}</Text>
       )}
-      {waitingForRiddle && pending.riddle && <RiddleControls view={view} myId={myId} busy={busy} send={act} />}
+      {waitingForRiddle && pending.riddle && <RiddleControls view={view} myId={myId} busy={busy} lang={lang} send={act} />}
       {waitingForShesh && <ActionButton label={t('online.announceShesh')} disabled={busy} onPress={() => act({ type: 'ANNOUNCE_SHESH', playerId: myId })} />}
       {catchable && <ActionButton label={t('online.catchShesh', { name: view.players.find((p) => p.id === pending.shesh?.playerId)?.name ?? '' })} disabled={busy} onPress={() => act({ type: 'CATCH_SHESH', playerId: myId, targetPlayerId: pending.shesh!.playerId })} />}
-      <ScrollView horizontal contentContainerStyle={styles.hand}>
-        {me.hand.map((card) => {
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={[styles.hand, { paddingHorizontal: horizontalPadding }]}
+        style={{ maxWidth: width }}
+      >
+        {me.hand.map((card, index) => {
+          const selectable = Boolean(canPlay || waitingForStorm);
           const legal = Boolean((canPlay && legalCards.has(card.id)) || (waitingForStorm && pending.storm?.canSelect.includes(myId)));
           return (
             <Pressable
               key={card.id}
-              disabled={!legal || busy}
-              onPress={() => waitingForStorm ? act({ type: 'STORM_SELECT', playerId: myId, cardId: card.id }) : play(card)}
-              style={[styles.card, !legal && styles.dim, selectedCard?.id === card.id && styles.selected]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !selectable || busy }}
+              disabled={!selectable || busy}
+              onPress={() => {
+                if (waitingForStorm) {
+                  triggerFeedback('storm', 'medium');
+                  act({ type: 'STORM_SELECT', playerId: myId, cardId: card.id });
+                  return;
+                }
+                if (!legal) {
+                  setToast(t('online.invalidMove'));
+                  return;
+                }
+                play(card);
+              }}
+              style={[
+                styles.card,
+                index > 0 && { marginLeft: -overlap },
+                selectedCard?.id === card.id && styles.selected,
+              ]}
             >
-              <CardFace card={card} lang="en" width={72} />
+              <CardFace card={card} lang={lang} width={cardWidth} dimmed={!legal} />
             </Pressable>
           );
         })}
       </ScrollView>
       {phase === 'ended' && (
-        <View style={styles.actionPanel}>
-          <Text style={styles.section}>
-            {view.winnerId === myId
-              ? t('game.win')
-              : t('online.playerWon', { name: view.players.find((player) => player.id === view.winnerId)?.name ?? '' })}
-          </Text>
-          {matchReward && <Text style={styles.reward}>{t('progression.xpEarned', { xp: matchReward.xpGained })}</Text>}
-          {matchReward?.achievements.some((code) => code !== 'daily_challenger' && code !== 'profile_customized') && (
-            <Text style={styles.reward}>{t('progression.achievementUnlocked')}</Text>
-          )}
-          <ActionButton label={t('progression.viewProfile')} disabled={false} onPress={() => router.push('/profile')} />
-          <ActionButton label={t('online.leaveGame')} disabled={false} onPress={() => { leaveGame(); void leaveRoom().then(() => router.replace('/home')).catch((cause) => useOnlineGameStore.setState({ error: String(cause) })); }} />
-        </View>
+        <ResultOverlay
+          state={view}
+          humanPlayerId={myId}
+          xpGained={matchReward?.xpGained}
+          achievements={matchReward?.achievements}
+          homeLabel={t('online.leaveGame')}
+          onProfile={() => router.push('/profile')}
+          onHome={() => void leave()}
+        />
       )}
-      <Text style={styles.footer}>{me.handCount} cards{busy ? ' · Sending…' : ''}</Text>
+      <Text style={styles.footer}>
+        {t('game.cardCount', { count: me.handCount })}{busy ? ` · ${t('online.sending')}` : ''}
+      </Text>
+      <Toast message={toast} kind="error" onDismiss={dismissToast} />
     </View>
   );
 }
 
 function ActionButton({ label, onPress, disabled, color }: { label: string; onPress: () => void; disabled: boolean; color?: string }) {
-  return <Pressable disabled={disabled} onPress={onPress} style={[styles.button, color ? { backgroundColor: color } : null, disabled && styles.dim]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        triggerFeedback('click', 'selection');
+        onPress();
+      }}
+      style={[
+        styles.button,
+        color ? { backgroundColor: color } : null,
+        disabled && styles.dim,
+      ]}
+    >
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
 }
 
-function RiddleControls({ view, myId, busy, send }: { view: PlayerView; myId: string; busy: boolean; send: (action: GameAction) => void }) {
+function RiddleControls({ view, myId, busy, lang, send }: { view: PlayerView; myId: string; busy: boolean; lang: string; send: (action: GameAction) => void }) {
   const { t } = useTranslation();
   const riddle = view.pending.riddle;
   if (!riddle) return null;
-  const texts = {
-    'q-bd-capital': ['Chittagong', 'Dhaka', 'Khulna', 'Rajshahi'],
-    'q-bn-alphabet': ['11', '9', '13', '7'],
-    'q-math-7x8': ['48', '56', '54', '63'],
-    'q-sci-water': ['CO₂', 'H₂O', 'O₂', 'NaCl'],
-    'q-geo-longest': ['Padma', 'Meghna', 'Karnaphuli', 'Brahmaputra (Jamuna)'],
-  }[riddle.questionId] ?? ['Option 1', 'Option 2', 'Option 3', 'Option 4'];
-  return <View style={styles.actionPanel}><Text style={styles.section}>{t('game.riddle')}</Text>{texts.map((text, optionIndex) => <ActionButton key={text} label={text} disabled={busy} onPress={() => send({ type: 'ANSWER_RIDDLE', playerId: myId, optionIndex })} />)}</View>;
+  const data = RIDDLES.find((item) => item.id === riddle.questionId);
+  const isBengali = lang.startsWith('bn');
+  const question = data
+    ? isBengali
+      ? data.questionBn
+      : data.questionEn
+    : '';
+  const options = data
+    ? isBengali
+      ? data.optionsBn
+      : data.optionsEn
+    : [1, 2, 3, 4].map((count) => t('game.option', { count }));
+
+  return (
+    <View style={styles.actionPanel}>
+      <Text style={styles.section}>{t('game.riddle')}</Text>
+      {question ? <Text style={styles.riddleQuestion}>{question}</Text> : null}
+      {options.map((text, optionIndex) => (
+        <ActionButton
+          key={`${riddle.questionId}-${optionIndex}`}
+          label={text}
+          disabled={busy}
+          onPress={() =>
+            send({ type: 'ANSWER_RIDDLE', playerId: myId, optionIndex })
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
+function phaseLabel(phase: PlayerView['phase'], t: TFunction): string {
+  switch (phase) {
+    case 'playing':
+      return t('game.phasePlaying');
+    case 'awaiting_color':
+      return t('game.phaseAwaitingColor');
+    case 'awaiting_handswap_target':
+      return t('game.phaseAwaitingTarget');
+    case 'awaiting_storm':
+      return t('game.phaseAwaitingStorm');
+    case 'awaiting_riddle_answer':
+      return t('game.phaseAwaitingRiddle');
+    case 'shesh_window':
+      return t('game.phaseSheshWindow');
+    case 'ended':
+      return t('game.phaseEnded');
+    default: {
+      const exhaustive: never = phase;
+      return exhaustive;
+    }
+  }
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bgDeep, paddingTop: spacing.xl },
+  container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep, paddingTop: spacing.xl },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgDeep, padding: spacing.xl },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   headerText: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm },
-  opponents: { minHeight: 52, flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap', padding: spacing.sm },
-  player: { color: colors.textSecondary, padding: spacing.xs },
-  table: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
+  opponents: { minHeight: 52 },
+  opponentRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  table: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.md },
+  tableLandscape: { paddingVertical: spacing.xs },
   activeColor: { color: colors.textSecondary },
   reward: { color: colors.accent, fontWeight: '700' },
-  hand: { alignItems: 'flex-end', paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  card: { marginHorizontal: 3 },
+  hand: { alignItems: 'flex-end', paddingVertical: spacing.md },
+  card: {},
   selected: { transform: [{ translateY: -10 }] },
   dim: { opacity: 0.45 },
   actionPanel: { alignItems: 'center', padding: spacing.sm, gap: spacing.xs },
   section: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, marginBottom: spacing.xs },
+  riddleQuestion: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, textAlign: 'center', marginBottom: spacing.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   button: { minWidth: 92, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgElevated, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 12, margin: 3 },
   buttonText: { color: colors.textPrimary, fontSize: typography.sizes.sm, fontWeight: '700' },

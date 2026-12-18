@@ -1,15 +1,14 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS, COLOR_META, type CardColor } from '@shesh-chal/shared';
 import { useTranslation } from 'react-i18next';
+import { triggerFeedback } from '../../services/feedback';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
 export function ColorPickerModal({
-  lang,
   onChoose,
 }: {
-  lang: string;
   onChoose: (color: CardColor) => void;
 }) {
   const { t } = useTranslation();
@@ -22,12 +21,15 @@ export function ColorPickerModal({
             {COLORS.map((color) => (
               <Pressable
                 key={color}
-                onPress={() => onChoose(color)}
+                accessibilityRole="button"
+                accessibilityLabel={t(`cards.${color}`)}
+                onPress={() => {
+                  triggerFeedback('click', 'selection');
+                  onChoose(color);
+                }}
                 style={[styles.swatch, { backgroundColor: COLOR_META[color].hex }]}
               >
-                <Text style={styles.swatchText}>
-                  {lang === 'bn' ? COLOR_META[color].bn : COLOR_META[color].en}
-                </Text>
+                <Text style={styles.swatchText}>{t(`cards.${color}`)}</Text>
               </Pressable>
             ))}
           </View>

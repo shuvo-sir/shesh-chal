@@ -1,16 +1,15 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PlayerState } from '@shesh-chal/engine';
 import { useTranslation } from 'react-i18next';
+import { triggerFeedback } from '../../services/feedback';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
 export function HandSwapPickerModal({
-  lang,
   players,
   onChoose,
 }: {
-  lang: string;
   players: PlayerState[];
   onChoose: (targetId: string) => void;
 }) {
@@ -21,10 +20,18 @@ export function HandSwapPickerModal({
         <View style={styles.card}>
           <Text style={styles.title}>{t('game.chooseTarget')}</Text>
           {players.map((player) => (
-            <Pressable key={player.id} onPress={() => onChoose(player.id)} style={styles.option}>
+            <Pressable
+              key={player.id}
+              accessibilityRole="button"
+              onPress={() => {
+                triggerFeedback('flip', 'medium');
+                onChoose(player.id);
+              }}
+              style={styles.option}
+            >
               <Text style={styles.optionName}>{player.name}</Text>
               <Text style={styles.optionMeta}>
-                {player.hand.length} {t('game.cards')}
+                {t('game.cardCount', { count: player.hand.length })}
               </Text>
             </Pressable>
           ))}
