@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   Alert,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -22,19 +21,25 @@ import { IconBadge } from '../src/components/ui/IconBadge';
 import { SectionLabel } from '../src/components/ui/SectionLabel';
 import { useHistoryStore } from '../src/state/historyStore';
 import { useSettingsStore } from '../src/state/settingsStore';
+import type { BotSpeed } from '../src/state/settingsStore';
 import { triggerFeedback } from '../src/services/feedback';
 import { colors } from '../src/theme/colors';
 import { spacing } from '../src/theme/spacing';
 import { typography } from '../src/theme/typography';
 
 const DIFFICULTIES: BotDifficulty[] = ['easy', 'medium', 'hard'];
+const BOT_SPEEDS: BotSpeed[] = ['slow', 'normal', 'fast'];
+const BOT_SPEED_LABELS: Record<BotSpeed, string> = {
+  slow: 'settings.botSpeedSlow',
+  normal: 'settings.botSpeedNormal',
+  fast: 'settings.botSpeedFast',
+};
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
   const settings = useSettingsStore();
-  const [rulesVisible, setRulesVisible] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const difficultyLabel = (value: BotDifficulty): string =>
     t(`settings.${value}`);
@@ -110,6 +115,21 @@ export default function SettingsScreen() {
               ))}
             </View>
             <Text style={styles.hint}>{t('settings.savedDifficulty')}</Text>
+            <Text style={[styles.label, styles.secondaryLabel]}>{t('settings.botSpeed')}</Text>
+            <View style={styles.optionRow}>
+              {BOT_SPEEDS.map((speed) => (
+                <OptionButton
+                  key={speed}
+                  label={t(BOT_SPEED_LABELS[speed])}
+                  selected={settings.botSpeed === speed}
+                  onPress={() => {
+                    settings.setBotSpeed(speed);
+                    triggerFeedback('click', 'selection');
+                  }}
+                />
+              ))}
+            </View>
+            <Text style={styles.hint}>{t('settings.savedBotSpeed')}</Text>
           </GlassPanel>
 
           <SectionLabel>{t('settings.soundAndHaptics')}</SectionLabel>
@@ -160,13 +180,26 @@ export default function SettingsScreen() {
           <GlassPanel contentStyle={styles.panelContent}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setRulesVisible(true)}
+              onPress={() => router.push('/rules')}
               style={styles.actionRow}
             >
               <IconBadge name="book-open-page-variant-outline" size={40} iconSize={20} />
               <View style={styles.actionCopy}>
                 <Text style={styles.actionTitle}>{t('settings.rules')}</Text>
                 <Text style={styles.hint}>{t('settings.rulesTitle')}</Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+            <View style={styles.divider} />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/tutorial/intro')}
+              style={styles.actionRow}
+            >
+              <IconBadge name="school-outline" size={40} iconSize={20} />
+              <View style={styles.actionCopy}>
+                <Text style={styles.actionTitle}>{t('settings.replayTutorial')}</Text>
+                <Text style={styles.hint}>{t('settings.replayTutorialDescription')}</Text>
               </View>
               <Text style={styles.chevron}>›</Text>
             </Pressable>
@@ -193,27 +226,6 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
 
-      <Modal
-        transparent
-        animationType="fade"
-        visible={rulesVisible}
-        onRequestClose={() => setRulesVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <GlassPanel style={styles.rulesPanel} contentStyle={styles.rulesContent}>
-            <IconBadge name="book-open-page-variant-outline" size={52} iconSize={26} />
-            <Text style={styles.rulesTitle}>{t('settings.rulesTitle')}</Text>
-            <Text style={styles.rulesText}>{t('settings.rulesBody')}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setRulesVisible(false)}
-              style={styles.closeButton}
-            >
-              <Text style={styles.closeLabel}>{t('common.back')}</Text>
-            </Pressable>
-          </GlassPanel>
-        </View>
-      </Modal>
       <Toast
         message={toast}
         kind="success"
@@ -254,6 +266,7 @@ const styles = StyleSheet.create({
   panelContent: { padding: spacing.md },
   label: { color: colors.textSecondary, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm, marginBottom: spacing.sm },
   optionRow: { flexDirection: 'row', gap: spacing.sm },
+  secondaryLabel: { marginTop: spacing.md },
   option: { flex: 1, minHeight: 46, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(7,12,35,0.62)', borderRadius: 12, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: spacing.sm },
   optionActive: { backgroundColor: 'rgba(242,193,78,0.14)', borderColor: colors.gold },
   optionText: { color: colors.textSecondary, fontFamily: typography.fontFamilyBnBold, fontWeight: '700', fontSize: typography.sizes.sm },
@@ -270,11 +283,4 @@ const styles = StyleSheet.create({
   chevron: { color: colors.textMuted, fontSize: 28 },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
   aboutRow: { paddingVertical: spacing.xs },
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl, backgroundColor: 'rgba(4,7,23,0.78)' },
-  rulesPanel: { width: '100%', maxWidth: 420 },
-  rulesContent: { alignItems: 'center', gap: spacing.md, padding: spacing.xl },
-  rulesTitle: { color: colors.gold, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.lg, fontWeight: '700' },
-  rulesText: { color: colors.textPrimary, fontFamily: typography.fontFamilyBn, fontSize: typography.sizes.md, lineHeight: 28, textAlign: 'center' },
-  closeButton: { width: '100%', minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: colors.bgElevated },
-  closeLabel: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '700' },
 });

@@ -28,6 +28,7 @@ interface Props {
   lang: string;
   onPlay: (card: Card) => void;
   onIllegalTap?: (card: Card) => void;
+  onLongPress?: (card: Card) => void;
 }
 
 type CardHandSound = 'play' | 'reverse' | 'skip' | 'flip' | 'storm' | 'click';
@@ -49,11 +50,15 @@ function CardHandComponent({
   lang,
   onPlay,
   onIllegalTap,
+  onLongPress,
 }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { width, cardWidth, overlapFor, horizontalPadding } = useResponsive();
-  const overlap = overlapFor(cards.length, width - horizontalPadding * 2);
+  const { width, handLayoutFor, horizontalPadding } = useResponsive();
+  const handLayout = handLayoutFor(
+    cards.length,
+    width - horizontalPadding * 2,
+  );
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(spacing.md, insets.bottom + spacing.xs) }]}>
@@ -75,14 +80,15 @@ function CardHandComponent({
               key={card.id}
               card={card}
               lang={lang}
-              width={cardWidth}
+              width={handLayout.cardWidth}
               dimmed={dimmed}
               playable={canPlay ? legal : undefined}
               canPlay={canPlay}
               legal={legal}
-              marginLeft={index > 0 ? -overlap : 0}
+              marginLeft={index > 0 ? -handLayout.overlap : 0}
               onPlay={onPlay}
               onIllegalTap={onIllegalTap}
+              onLongPress={onLongPress}
             />
           );
         })}
@@ -109,6 +115,7 @@ export function CardHandItem({
   marginLeft,
   onPlay,
   onIllegalTap,
+  onLongPress,
   feedbackSound,
 }: {
   card: Card;
@@ -121,10 +128,12 @@ export function CardHandItem({
   marginLeft: number;
   onPlay: (card: Card) => void;
   onIllegalTap?: (card: Card) => void;
+  onLongPress?: (card: Card) => void;
   feedbackSound?: CardHandSound;
 }) {
   const { t } = useTranslation();
   const lift = useRef(new Animated.Value(0)).current;
+  const longPressed = useRef(false);
   const [busy, setBusy] = useState(false);
   const colorLabel = card.kind === 'wild' ? t('cards.wild') : t(`cards.${card.color}`);
   const cardLabel = card.kind === 'number'
@@ -152,8 +161,21 @@ export function CardHandItem({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibleLabel}
-        accessibilityState={{ disabled: !canPlay || busy }}
+        accessibilityHint={t('game.cardTooltipHint')}
+        accessibilityState={{ disabled: busy }}
+        delayLongPress={400}
+        onPressIn={() => {
+          longPressed.current = false;
+        }}
+        onLongPress={() => {
+          longPressed.current = true;
+          onLongPress?.(card);
+        }}
         onPress={() => {
+          if (longPressed.current) {
+            longPressed.current = false;
+            return;
+          }
           if (!canPlay || busy) return;
           if (!legal) {
             triggerFeedback('error', 'warning');
@@ -171,7 +193,7 @@ export function CardHandItem({
             if (finished) onPlay(card);
           });
         }}
-        disabled={!canPlay || busy}
+        disabled={busy}
         style={styles.cardPressable}
       >
         <CardFace
@@ -182,6 +204,7 @@ export function CardHandItem({
           highlighted={legal}
           playable={playable}
         />
+        {playable ? <View pointerEvents="none" style={styles.playableBadge} /> : null}
       </Pressable>
     </Animated.View>
   );
@@ -202,7 +225,18 @@ const styles = StyleSheet.create({
     minWidth: '100%',
   },
   slot: { marginBottom: spacing.xs },
-  cardPressable: { borderRadius: 12 },
+  cardPressable: { position: 'relative', borderRadius: 12 },
+  playableBadge: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.success,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
   hint: {
     marginTop: spacing.sm,
     flexDirection: 'row',

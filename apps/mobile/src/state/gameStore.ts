@@ -14,6 +14,7 @@ import { RIDDLES } from '../data/riddles';
 import { recordPracticeMatch } from '../services/profileApi';
 import { useHistoryStore } from './historyStore';
 import { useProfileStore } from './profileStore';
+import { useSettingsStore } from './settingsStore';
 
 interface GameStore {
   state: GameState | null;
@@ -79,6 +80,11 @@ function getDelay(
         : 2000;
   }
   return difficulty === 'hard' ? 800 : difficulty === 'medium' ? 600 : 500;
+}
+
+function getBotSpeedMultiplier(): number {
+  const speed = useSettingsStore.getState().botSpeed;
+  return speed === 'slow' ? 1.6 : speed === 'fast' ? 0.55 : 1;
 }
 
 function pickNextBotAction(
@@ -179,7 +185,7 @@ function scheduleNextStep(
     }
     const action = pickBotAction(state, shesh.playerId, difficulty);
     if (action) {
-      const delay = getDelay('ANNOUNCE_SHESH', difficulty);
+      const delay = getDelay('ANNOUNCE_SHESH', difficulty) * getBotSpeedMultiplier();
       botTimer = setTimeout(() => {
         botTimer = null;
         apply(action);
@@ -211,7 +217,7 @@ function scheduleNextStep(
   clearBotTimer();
   const action = pickNextBotAction(state, humanId, difficulty);
   if (!action) return;
-  const delay = getDelay(action.type, difficulty);
+  const delay = getDelay(action.type, difficulty) * getBotSpeedMultiplier();
   botTimer = setTimeout(() => {
     botTimer = null;
     apply(action);

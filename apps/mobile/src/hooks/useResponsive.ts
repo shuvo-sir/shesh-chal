@@ -10,6 +10,10 @@ export interface ResponsiveLayout {
   cardWidth: number;
   cardHeight: number;
   overlapFor: (cardCount: number, containerWidth?: number) => number;
+  handLayoutFor: (
+    cardCount: number,
+    containerWidth?: number,
+  ) => { cardWidth: number; overlap: number };
 }
 
 export function useResponsive(): ResponsiveLayout {
@@ -19,21 +23,36 @@ export function useResponsive(): ResponsiveLayout {
   const horizontalPadding = width < 380 ? 12 : 20;
   const cardWidth = Math.max(50, Math.min(78, Math.round(width * 0.18)));
   const cardHeight = Math.round(cardWidth * 1.48);
-  const overlapFor = useCallback(
+  const handLayoutFor = useCallback(
     (cardCount: number, containerWidth = width - horizontalPadding * 2) => {
-      if (cardCount <= 1) return 0;
-      const naturalWidth = cardCount * cardWidth;
-      return naturalWidth <= containerWidth
-        ? Math.round(cardWidth * 0.2)
-        : Math.max(
-            12,
-            Math.min(
-              Math.round(cardWidth * 0.2),
-              Math.floor((containerWidth - cardWidth) / (cardCount - 1)),
-            ),
-          );
+      if (cardCount <= 1) return { cardWidth, overlap: 0 };
+      const preferredOverlap = cardWidth * 0.2;
+      const preferredTotal =
+        cardWidth + (cardCount - 1) * (cardWidth - preferredOverlap);
+      if (preferredTotal <= containerWidth) {
+        return { cardWidth, overlap: Math.round(preferredOverlap) };
+      }
+
+      const minimumCardWidth = 38;
+      const compactWidth = Math.max(
+        minimumCardWidth,
+        Math.floor(containerWidth / (1 + 0.8 * (cardCount - 1))),
+      );
+      const fittedCardWidth = Math.min(cardWidth, compactWidth);
+      const overlap = Math.max(
+        preferredOverlap,
+        Math.ceil(
+          (cardCount * fittedCardWidth - containerWidth) / (cardCount - 1),
+        ),
+      );
+      return { cardWidth: fittedCardWidth, overlap };
     },
     [cardWidth, horizontalPadding, width],
+  );
+  const overlapFor = useCallback(
+    (cardCount: number, containerWidth = width - horizontalPadding * 2) =>
+      handLayoutFor(cardCount, containerWidth).overlap,
+    [handLayoutFor, horizontalPadding, width],
   );
 
   return useMemo(
@@ -46,6 +65,7 @@ export function useResponsive(): ResponsiveLayout {
       cardWidth,
       cardHeight,
       overlapFor,
+      handLayoutFor,
     }),
     [
       width,
@@ -56,6 +76,7 @@ export function useResponsive(): ResponsiveLayout {
       cardWidth,
       cardHeight,
       overlapFor,
+      handLayoutFor,
     ],
   );
 }

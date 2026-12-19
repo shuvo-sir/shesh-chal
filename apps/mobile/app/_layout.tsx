@@ -83,6 +83,8 @@ export default function RootLayout() {
         <Stack.Screen name="quick-match" />
         <Stack.Screen name="practice" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="rules" />
+        <Stack.Screen name="tutorial/intro" />
       </Stack>
     </SafeAreaProvider>
   );

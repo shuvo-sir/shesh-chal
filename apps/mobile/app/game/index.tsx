@@ -1,14 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { hasAnyLegalMove } from '@shesh-chal/engine';
+import { getPlayerView, hasAnyLegalMove } from '@shesh-chal/engine';
 import type { GameAction } from '@shesh-chal/engine';
+import type { Card } from '@shesh-chal/shared';
 import { useGameStore } from '../../src/state/gameStore';
 import { useSettingsStore } from '../../src/state/settingsStore';
+import { useTutorialStore } from '../../src/state/tutorialStore';
 import { useProfileStore } from '../../src/state/profileStore';
 import { OpponentSeat } from '../../src/components/game/OpponentSeat';
+import { DirectionBadge } from '../../src/components/game/DirectionBadge';
+import { GameEventBanner } from '../../src/components/game/GameEventBanner';
+import { GameEventLogModal } from '../../src/components/game/GameEventLogModal';
+import { GoalBanner } from '../../src/components/game/GoalBanner';
+import { PlayRequirementsHint } from '../../src/components/game/PlayRequirementsHint';
+import { CoachCard } from '../../src/components/game/CoachCard';
+import { CardTooltipModal } from '../../src/components/game/CardTooltipModal';
 import { DrawDiscardPile } from '../../src/components/game/DrawDiscardPile';
 import { CardHand } from '../../src/components/card/CardHand';
 import { ColorPickerModal } from '../../src/components/game/ColorPickerModal';
@@ -20,9 +30,11 @@ import { ResultOverlay } from '../../src/components/game/ResultOverlay';
 import { TableBackground } from '../../src/components/game/TableBackground';
 import { Toast } from '../../src/components/game/Toast';
 import { useResponsive } from '../../src/hooks/useResponsive';
+import { getViewEventActorId, useGameEventFeed } from '../../src/hooks/useGameEventFeed';
 import { colors } from '../../src/theme/colors';
 import { spacing } from '../../src/theme/spacing';
 import { typography } from '../../src/theme/typography';
+import { getIllegalCardMessage } from '../../src/utils/cardLabels';
 
 export default function GameScreen() {
   const router = useRouter();
@@ -31,12 +43,26 @@ export default function GameScreen() {
   const lang = i18n.language;
   const { width, isLandscape, horizontalPadding } = useResponsive();
   const [toast, setToast] = useState<string | null>(null);
+  const [toastDuration, setToastDuration] = useState(1800);
+  const [tooltipCard, setTooltipCard] = useState<Card | null>(null);
   const state = useGameStore((store) => store.state);
   const humanPlayerId = useGameStore((store) => store.humanPlayerId);
+  const view = useMemo(
+    () => state && humanPlayerId ? getPlayerView(state, humanPlayerId) : null,
+    [humanPlayerId, state],
+  );
+  const [eventLogVisible, setEventLogVisible] = useState(false);
+  const eventFeed = useGameEventFeed(
+    view,
+    humanPlayerId ?? '',
+    state?.gameId ?? '',
+  );
   const botDifficulty = useGameStore((store) => store.difficulty);
   const apply = useGameStore((store) => store.apply);
   const startNewGame = useGameStore((store) => store.startNewGame);
   const settings = useSettingsStore();
+  const coachMode = useTutorialStore((store) => store.coachMode);
+  const setCoachMode = useTutorialStore((store) => store.setCoachMode);
   const matchReward = useProfileStore((store) => store.matchReward);
   const runAction = useCallback(
     (action: GameAction) => {
@@ -50,6 +76,7 @@ export default function GameScreen() {
               : result.error === 'CANNOT_DRAW_WHEN_LEGAL_MOVE_EXISTS'
                 ? t('game.drawBeforePass')
                 : t('game.somethingWentWrong');
+        setToastDuration(1800);
         setToast(message);
         return;
       }
@@ -57,13 +84,20 @@ export default function GameScreen() {
     },
     [apply, t],
   );
-  const dismissToast = useCallback(() => setToast(null), []);
+  const dismissToast = useCallback(() => {
+    setToast(null);
+    setToastDuration(1800);
+  }, []);
 
   useEffect(() => {
     if (!state) {
       startNewGame('practice', settings.botCount, settings.difficulty);
     }
   }, []);
+
+  useEffect(() => {
+    if (state?.phase === 'ended' && coachMode) setCoachMode(false);
+  }, [coachMode, setCoachMode, state?.phase]);
 
   if (!state) {
     return (
@@ -87,6 +121,10 @@ export default function GameScreen() {
   }
 
   const isMyTurn = currentPlayer.id === humanPlayerId;
+  const columns = width < 360 ? 1 : width < 700 ? 2 : 3;
+  const eventActorId = eventFeed.latest
+    ? getViewEventActorId(eventFeed.latest.event)
+    : undefined;
   const canPlay = isMyTurn && state.phase === 'playing';
   const legalMovesExist = hasAnyLegalMove(
     me.hand,
@@ -135,16 +173,17 @@ export default function GameScreen() {
             ? t('game.yourTurn')
             : t('game.otherTurn', { name: currentPlayer.name })}
         </Text>
-        <Text
-          accessibilityLabel={
-            state.direction === 1
-              ? t('game.directionForward')
-              : t('game.directionBackward')
-          }
-          style={styles.directionLabel}
-        >
-          {state.direction === 1 ? '→' : '←'}
-        </Text>
+        <View style={styles.headerActions}>
+          <DirectionBadge direction={state.direction} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('game.help')}
+            onPress={() => router.push('/rules')}
+            style={styles.helpButton}
+          >
+            <MaterialCommunityIcons name="help-circle-outline" size={22} color={colors.textPrimary} />
+          </Pressable>
+        </View>
       </View>
       <View style={styles.difficultyBadge}>
         <Text style={styles.difficultyText}>
@@ -154,24 +193,47 @@ export default function GameScreen() {
           })}
         </Text>
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.opponents,
-          { paddingHorizontal: horizontalPadding },
-        ]}
-      >
-        {opponents.map((opponent) => (
-          <OpponentSeat
-            key={opponent.id}
-            player={opponent}
-            isCurrent={currentPlayer.id === opponent.id}
-            isBot={opponent.id.startsWith('bot')}
-            difficulty={botDifficulty}
+      {coachMode ? (
+        <CoachCard
+          state={state}
+          viewerId={humanPlayerId}
+          hasLegalMove={legalMovesExist}
+          activeColor={state.activeColor}
+          topDiscard={topDiscard}
+          onSkip={() => setCoachMode(false)}
+        />
+      ) : null}
+      <View style={[styles.feedRow, { paddingHorizontal: horizontalPadding }]}>
+        {view ? (
+          <GameEventBanner
+            entries={eventFeed.entries}
+            view={view}
+            viewerId={humanPlayerId}
+            onPress={() => setEventLogVisible(true)}
           />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('gameFeed.gameLog')}
+          onPress={() => setEventLogVisible(true)}
+          style={styles.logButton}
+        >
+          <MaterialCommunityIcons name="history" size={21} color={colors.textPrimary} />
+        </Pressable>
+      </View>
+      <View style={[styles.opponents, { paddingHorizontal: horizontalPadding }]}>
+        {opponents.map((opponent) => (
+          <View key={opponent.id} style={[styles.opponentCell, { width: `${100 / columns}%` }]}>
+            <OpponentSeat
+              player={opponent}
+              isCurrent={currentPlayer.id === opponent.id}
+              isBot={opponent.id.startsWith('bot')}
+              difficulty={botDifficulty}
+              actorPulseToken={eventActorId === opponent.id ? eventFeed.latest?.id : undefined}
+            />
+          </View>
         ))}
-      </ScrollView>
+      </View>
       <View
         style={[
           styles.tableArea,
@@ -196,6 +258,14 @@ export default function GameScreen() {
           </Pressable>
         )}
       </View>
+      <GoalBanner handCount={me.hand.length} />
+      <PlayRequirementsHint
+        topDiscard={topDiscard}
+        activeColor={state.activeColor}
+        isMyTurn={isMyTurn}
+        phase={state.phase}
+        currentPlayerName={currentPlayer.name}
+      />
       <View style={styles.spacer} />
       <CardHand
         cards={me.hand}
@@ -210,7 +280,14 @@ export default function GameScreen() {
             cardId: card.id,
           });
         }}
-        onIllegalTap={() => setToast(t('game.cardNotPlayable'))}
+        onLongPress={setTooltipCard}
+        onIllegalTap={(card) => {
+          setToastDuration(2500);
+          setToast(
+            getIllegalCardMessage(card, topDiscard, state.activeColor, t) ??
+              t('game.cardNotPlayable'),
+          );
+        }}
       />
       {isColorChooser && (
         <ColorPickerModal
@@ -302,7 +379,30 @@ export default function GameScreen() {
           onProfile={() => router.push('/profile')}
         />
       )}
-      <Toast message={toast} kind="error" onDismiss={dismissToast} />
+      {view ? (
+        <GameEventLogModal
+          visible={eventLogVisible}
+          entries={eventFeed.entries}
+          view={view}
+          viewerId={humanPlayerId}
+          onClose={() => setEventLogVisible(false)}
+        />
+      ) : null}
+      {tooltipCard ? (
+        <CardTooltipModal
+          card={tooltipCard}
+          activeColor={state.activeColor}
+          topDiscard={topDiscard}
+          lang={lang}
+          onClose={() => setTooltipCard(null)}
+        />
+      ) : null}
+      <Toast
+        message={toast}
+        kind="error"
+        duration={toastDuration}
+        onDismiss={dismissToast}
+      />
     </View>
   );
 }
@@ -310,12 +410,16 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgDeep },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  helpButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.bgElevated },
   turnLabel: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '700', fontSize: typography.sizes.md },
-  directionLabel: { color: colors.accent, fontSize: typography.sizes.lg, fontWeight: '700' },
   difficultyBadge: { alignItems: 'center', paddingVertical: spacing.xs },
   difficultyText: { color: colors.textMuted, fontSize: typography.sizes.xs, fontFamily: typography.fontFamilyEn, textTransform: 'uppercase', letterSpacing: 1 },
-  opponents: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: spacing.md },
+  feedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
+  logButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.bgElevated },
+  opponents: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  opponentCell: { padding: 3 },
   tableArea: { alignItems: 'center', paddingVertical: spacing.xl },
   tableAreaLandscape: { paddingVertical: spacing.sm },
   passHint: { marginTop: spacing.md, backgroundColor: colors.bgElevated, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: 999 },

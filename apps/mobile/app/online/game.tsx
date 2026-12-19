@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,16 +10,24 @@ import { isCardLegal } from '@shesh-chal/engine';
 import type { GameAction, PlayerView } from '@shesh-chal/engine';
 import { CardHandItem } from '../../src/components/card/CardHand';
 import { CardFace } from '../../src/components/card/CardFace';
+import { CardTooltipModal } from '../../src/components/game/CardTooltipModal';
+import { GoalBanner } from '../../src/components/game/GoalBanner';
+import { PlayRequirementsHint } from '../../src/components/game/PlayRequirementsHint';
 import { OpponentSeat } from '../../src/components/game/OpponentSeat';
+import { DirectionBadge } from '../../src/components/game/DirectionBadge';
+import { GameEventBanner } from '../../src/components/game/GameEventBanner';
+import { GameEventLogModal } from '../../src/components/game/GameEventLogModal';
 import { ResultOverlay } from '../../src/components/game/ResultOverlay';
 import { TableBackground } from '../../src/components/game/TableBackground';
 import { Toast } from '../../src/components/game/Toast';
 import { RIDDLES } from '../../src/data/riddles';
 import { useResponsive } from '../../src/hooks/useResponsive';
+import { getViewEventActorId, useGameEventFeed } from '../../src/hooks/useGameEventFeed';
 import { triggerFeedback } from '../../src/services/feedback';
 import { useOnlineGameStore } from '../../src/state/onlineGameStore';
 import { useRoomStore } from '../../src/state/roomStore';
 import { useProfileStore } from '../../src/state/profileStore';
+import { getIllegalCardMessage } from '../../src/utils/cardLabels';
 import { colors } from '../../src/theme/colors';
 import { spacing } from '../../src/theme/spacing';
 import { typography } from '../../src/theme/typography';
@@ -41,10 +50,17 @@ export default function OnlineGameScreen() {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const lang = i18n.language;
-  const { width, horizontalPadding, cardWidth, overlapFor, isLandscape } = useResponsive();
+  const { width, horizontalPadding, cardWidth, handLayoutFor, isLandscape } = useResponsive();
   const [toast, setToast] = useState<string | null>(null);
+  const [toastDuration, setToastDuration] = useState(1800);
+  const [tooltipCard, setTooltipCard] = useState<Card | null>(null);
+  const [eventLogVisible, setEventLogVisible] = useState(false);
   const gameId = params.gameId ?? roomGameId;
-  const dismissToast = useCallback(() => setToast(null), []);
+  const eventFeed = useGameEventFeed(view, myId ?? '', gameId ?? '');
+  const dismissToast = useCallback(() => {
+    setToast(null);
+    setToastDuration(1800);
+  }, []);
 
   useEffect(() => {
     if (gameId) void subscribe(gameId);
@@ -113,6 +129,7 @@ export default function OnlineGameScreen() {
         : normalized.includes('CANNOT_DRAW_WHEN_LEGAL_MOVE_EXISTS')
           ? t('game.drawBeforePass')
           : t('online.error');
+    setToastDuration(1800);
     setToast(message);
   }, [error, t]);
 
@@ -166,8 +183,15 @@ export default function OnlineGameScreen() {
   const waitingForShesh = phase === 'shesh_window' && pending.shesh?.playerId === myId && !pending.shesh.announced && !pending.shesh.caught;
   const catchable = phase === 'shesh_window' && pending.shesh && pending.shesh.playerId !== myId && !pending.shesh.announced && !pending.shesh.caught;
   const otherPlayers = view.players.filter((player) => player.id !== myId);
+  const columns = width < 360 ? 1 : width < 700 ? 2 : 3;
+  const eventActorId = eventFeed.latest
+    ? getViewEventActorId(eventFeed.latest.event)
+    : undefined;
 
-  const overlap = overlapFor(me.hand.length, width - horizontalPadding * 2);
+  const handLayout = handLayoutFor(
+    me.hand.length,
+    width - horizontalPadding * 2,
+  );
   const leave = async () => {
     try {
       await leaveRoom();
@@ -177,34 +201,60 @@ export default function OnlineGameScreen() {
       setToast(t('online.error'));
     }
   };
+  const showIllegalCard = (card: Card) => {
+    setToastDuration(2500);
+    setToast(
+      (topDiscard
+        ? getIllegalCardMessage(card, topDiscard, view.activeColor, t)
+        : null) ?? t('online.invalidMove'),
+    );
+  };
 
   return (
     <View style={[styles.container, { width: Math.min(width, 1000), paddingTop: Math.max(spacing.xl, insets.top + spacing.sm), paddingBottom: Math.max(spacing.xs, insets.bottom) }]}>
       <TableBackground />
       <View style={styles.header}>
         <Text style={styles.headerText}>{current?.id === myId ? t('game.yourTurn') : t('game.otherTurn', { name: current?.name ?? '' })}</Text>
-        <Text
-          accessibilityLabel={view.direction === 1 ? t('game.directionForward') : t('game.directionBackward')}
-          style={styles.headerText}
-        >
-          {view.direction === 1 ? '→' : '←'} · {phaseLabel(phase, t)}
-        </Text>
+        <View style={styles.headerRight}>
+          <DirectionBadge direction={view.direction} />
+          <Text style={styles.headerText}>{phaseLabel(phase, t)}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('game.help')}
+            onPress={() => router.push('/rules')}
+            style={styles.helpButton}
+          >
+            <MaterialCommunityIcons name="help-circle-outline" size={21} color={colors.textPrimary} />
+          </Pressable>
+        </View>
       </View>
-      <View style={styles.opponents}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.opponentRow, { paddingHorizontal: horizontalPadding }]}
+      <View style={[styles.feedRow, { paddingHorizontal: horizontalPadding }]}>
+        <GameEventBanner
+          entries={eventFeed.entries}
+          view={view}
+          viewerId={myId}
+          onPress={() => setEventLogVisible(true)}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('gameFeed.gameLog')}
+          onPress={() => setEventLogVisible(true)}
+          style={styles.logButton}
         >
-          {otherPlayers.map((player) => (
+          <MaterialCommunityIcons name="history" size={21} color={colors.textPrimary} />
+        </Pressable>
+      </View>
+      <View style={[styles.opponents, { paddingHorizontal: horizontalPadding }]}>
+        {otherPlayers.map((player) => (
+          <View key={player.id} style={[styles.opponentCell, { width: `${100 / columns}%` }]}>
             <OpponentSeat
-              key={player.id}
               player={player}
               isCurrent={current?.id === player.id}
               isBot={false}
+              actorPulseToken={eventActorId === player.id ? eventFeed.latest?.id : undefined}
             />
-          ))}
-        </ScrollView>
+          </View>
+        ))}
       </View>
       <View style={[styles.table, isLandscape && styles.tableLandscape]}>
         {topDiscard && <CardFace card={topDiscard} lang={lang} width={cardWidth} />}
@@ -216,6 +266,16 @@ export default function OnlineGameScreen() {
         )}
         {canPlay && view.drewThisTurn && <ActionButton label={t('game.pass')} disabled={busy} onPress={() => act({ type: 'PASS_TURN', playerId: myId })} />}
       </View>
+      <GoalBanner handCount={me.handCount} />
+      {topDiscard ? (
+        <PlayRequirementsHint
+          topDiscard={topDiscard}
+          activeColor={view.activeColor}
+          isMyTurn={current?.id === myId}
+          phase={phase}
+          currentPlayerName={current?.name ?? ''}
+        />
+      ) : null}
       {waitingForColor && (
         <View style={styles.actionPanel}>
           <Text style={styles.section}>{t('game.chooseColor')}</Text>
@@ -248,12 +308,12 @@ export default function OnlineGameScreen() {
               key={card.id}
               card={card}
               lang={lang}
-              width={cardWidth}
+              width={handLayout.cardWidth}
               dimmed={Boolean(canPlay && !legal)}
               playable={canPlay ? legal : undefined}
               canPlay={selectable && !busy}
               legal={legal}
-              marginLeft={index > 0 ? -overlap : 0}
+              marginLeft={index > 0 ? -handLayout.overlap : 0}
               feedbackSound={waitingForStorm ? 'storm' : undefined}
               onPlay={(selected) => {
                 if (waitingForStorm) {
@@ -262,7 +322,8 @@ export default function OnlineGameScreen() {
                 }
                 play(selected);
               }}
-              onIllegalTap={() => setToast(t('online.invalidMove'))}
+              onLongPress={setTooltipCard}
+              onIllegalTap={showIllegalCard}
             />
           );
         })}
@@ -278,10 +339,31 @@ export default function OnlineGameScreen() {
           onHome={() => void leave()}
         />
       )}
+      <GameEventLogModal
+        visible={eventLogVisible}
+        entries={eventFeed.entries}
+        view={view}
+        viewerId={myId}
+        onClose={() => setEventLogVisible(false)}
+      />
+      {topDiscard && tooltipCard ? (
+        <CardTooltipModal
+          card={tooltipCard}
+          activeColor={view.activeColor}
+          topDiscard={topDiscard}
+          lang={lang}
+          onClose={() => setTooltipCard(null)}
+        />
+      ) : null}
       <Text style={styles.footer}>
         {t('game.cardCount', { count: me.handCount })}{busy ? ` · ${t('online.sending')}` : ''}
       </Text>
-      <Toast message={toast} kind="error" onDismiss={dismissToast} />
+      <Toast
+        message={toast}
+        kind="error"
+        duration={toastDuration}
+        onDismiss={dismissToast}
+      />
     </View>
   );
 }
@@ -369,10 +451,14 @@ function phaseLabel(phase: PlayerView['phase'], t: TFunction): string {
 const styles = StyleSheet.create({
   container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgDeep, padding: spacing.xl },
-  header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  helpButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.bgElevated },
   headerText: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm },
-  opponents: { minHeight: 52 },
-  opponentRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  feedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
+  logButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.bgElevated },
+  opponents: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  opponentCell: { padding: 3 },
   table: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.md },
   tableLandscape: { paddingVertical: spacing.xs },
   activeColor: { color: colors.textSecondary },

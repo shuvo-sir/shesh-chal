@@ -8,6 +8,7 @@ import { useGameStore } from '../src/state/gameStore';
 import { useProfileStore } from '../src/state/profileStore';
 import { useRoomStore } from '../src/state/roomStore';
 import { useSettingsStore } from '../src/state/settingsStore';
+import { useTutorialStore } from '../src/state/tutorialStore';
 import { useResponsive } from '../src/hooks/useResponsive';
 import { ScreenBackground } from '../src/components/game/TableBackground';
 import { Toast } from '../src/components/game/Toast';
@@ -28,6 +29,7 @@ export default function HomeScreenRoute() {
   const { width, horizontalPadding } = useResponsive();
   const [toast, setToast] = useState<string | null>(null);
   const settings = useSettingsStore();
+  const tutorialHydrated = useTutorialStore((store) => store.hasHydrated);
   const profile = useProfileStore((state) => state.profile);
   const dailyChallenge = useProfileStore((state) => state.dailyChallenge);
   const resumeTarget = useProfileStore((state) => state.resumeTarget);
@@ -49,6 +51,13 @@ export default function HomeScreenRoute() {
 
   const quickStart = () => {
     triggerFeedback('click', 'selection');
+    if (!useTutorialStore.getState().hasSeenIntro) {
+      router.push({
+        pathname: '/tutorial/intro',
+        params: { from: 'practice' },
+      });
+      return;
+    }
     startNewGame('practice', settings.botCount, settings.difficulty);
     router.push('/game');
   };
@@ -132,6 +141,14 @@ export default function HomeScreenRoute() {
               </>
             )}
           </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('home.rules')}
+          style={styles.rules}
+          onPress={() => router.push('/rules')}
+        >
+          <IconBadge name="help-circle-outline" size={44} iconSize={22} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -226,6 +243,7 @@ export default function HomeScreenRoute() {
             label={t('home.play')}
             subtitle={t('practice.subtitle')}
             onPress={quickStart}
+            disabled={!tutorialHydrated}
           />
         </View>
         <View style={styles.modeCell}>
@@ -234,6 +252,7 @@ export default function HomeScreenRoute() {
             label={t('home.practice')}
             subtitle={t('practice.difficulty')}
             onPress={() => router.push('/practice')}
+            disabled={!tutorialHydrated}
           />
         </View>
         <View style={styles.modeCell}>
@@ -275,6 +294,7 @@ const styles = StyleSheet.create({
   track: { height: 6, backgroundColor: colors.bgElevated, borderRadius: 5, marginTop: spacing.xs, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.accent },
   settings: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center' },
+  rules: { width: 48, height: 50, alignItems: 'center', justifyContent: 'center', marginRight: spacing.xs },
   title: { fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.xxl, color: colors.textPrimary, fontWeight: '700' },
   tagline: { marginTop: spacing.xs, marginBottom: spacing.lg, fontFamily: typography.fontFamilyBn, fontSize: typography.sizes.md, color: colors.textSecondary },
   resume: { width: '100%' },

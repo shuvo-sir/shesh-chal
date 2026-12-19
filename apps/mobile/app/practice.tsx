@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BotDifficulty } from '@shesh-chal/engine';
 import { useGameStore } from '../src/state/gameStore';
 import { useSettingsStore } from '../src/state/settingsStore';
+import { useTutorialStore } from '../src/state/tutorialStore';
 import { ScreenBackground } from '../src/components/game/TableBackground';
 import { GlassPanel } from '../src/components/ui/GlassPanel';
 import { GhostLink } from '../src/components/ui/GhostLink';
@@ -26,6 +27,8 @@ export default function PracticeScreen() {
   const { t } = useTranslation();
   const { width, horizontalPadding } = useResponsive();
   const settings = useSettingsStore();
+  const hasSeenIntro = useTutorialStore((store) => store.hasSeenIntro);
+  const tutorialHydrated = useTutorialStore((store) => store.hasHydrated);
   const startNewGame = useGameStore((store) => store.startNewGame);
   const [difficulty, setDifficulty] = useState<BotDifficulty>(
     settings.difficulty,
@@ -100,9 +103,17 @@ export default function PracticeScreen() {
             icon="play"
             label={t('practice.start')}
             style={styles.start}
+            disabled={!tutorialHydrated}
             onPress={() => {
               settings.setDifficulty(difficulty);
               settings.setBotCount(botCount);
+              if (!hasSeenIntro) {
+                router.push({
+                  pathname: '/tutorial/intro',
+                  params: { from: 'practice' },
+                });
+                return;
+              }
               startNewGame('practice', botCount, difficulty);
               router.replace('/game');
             }}

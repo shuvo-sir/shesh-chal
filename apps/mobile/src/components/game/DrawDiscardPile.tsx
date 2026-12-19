@@ -33,8 +33,12 @@ function DrawDiscardPileComponent({
   const pileWidth = Math.round(cardWidth * 1.04);
   const colorMeta = COLOR_META[activeColor];
   const movement = useRef(new Animated.Value(0)).current;
+  const discardMovement = useRef(new Animated.Value(0)).current;
+  const colorPulse = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
   const previousCount = useRef(drawCount);
+  const previousDiscardId = useRef(topDiscard.id);
+  const previousColor = useRef(activeColor);
 
   useEffect(() => {
     if (!canDraw) {
@@ -69,6 +73,33 @@ function DrawDiscardPileComponent({
       }),
     ]).start();
   }, [drawCount, movement]);
+
+  useEffect(() => {
+    if (previousDiscardId.current === topDiscard.id) return;
+    previousDiscardId.current = topDiscard.id;
+    Animated.sequence([
+      Animated.timing(discardMovement, {
+        toValue: 1,
+        duration: 120,
+        useNativeDriver: true,
+      }),
+      Animated.spring(discardMovement, {
+        toValue: 0,
+        useNativeDriver: true,
+        damping: 11,
+        stiffness: 190,
+      }),
+    ]).start();
+  }, [discardMovement, topDiscard.id]);
+
+  useEffect(() => {
+    if (previousColor.current === activeColor) return;
+    previousColor.current = activeColor;
+    Animated.sequence([
+      Animated.timing(colorPulse, { toValue: 1, duration: 130, useNativeDriver: true }),
+      Animated.spring(colorPulse, { toValue: 0, useNativeDriver: true, speed: 16 }),
+    ]).start();
+  }, [activeColor, colorPulse]);
 
   return (
     <View style={styles.wrap}>
@@ -131,7 +162,26 @@ function DrawDiscardPileComponent({
               { borderColor: colorMeta.hex, shadowColor: colorMeta.hex },
             ]}
           >
-            <CardFace card={topDiscard} lang={lang} width={pileWidth} />
+            <Animated.View
+              style={{
+                transform: [
+                  {
+                    translateY: discardMovement.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, -9],
+                    }),
+                  },
+                  {
+                    scale: discardMovement.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [1, 1.05],
+                    }),
+                  },
+                ],
+              }}
+            >
+              <CardFace card={topDiscard} lang={lang} width={pileWidth} />
+            </Animated.View>
           </View>
           <Text style={styles.countLabel}>
             {t('game.discardPileLabel')}
@@ -140,10 +190,29 @@ function DrawDiscardPileComponent({
       </View>
       <View style={styles.colorStatus} accessibilityLabel={t('game.activeColor', { color: t(`cards.${activeColor}`) })}>
         <Text style={styles.colorEyebrow}>{t('game.activeColorLabel')}</Text>
-        <View style={[styles.activeColor, { borderColor: colorMeta.hex }]}>
+        <Animated.View
+          style={[
+            styles.activeColor,
+            {
+              borderColor: colorMeta.hex,
+              opacity: colorPulse.interpolate({
+                inputRange: [0, 1],
+                outputRange: [1, 0.62],
+              }),
+              transform: [
+                {
+                  scale: colorPulse.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.09],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
           <View style={[styles.colorDot, { backgroundColor: colorMeta.hex }]} />
           <Text style={styles.activeColorText}>{t(`cards.${activeColor}`)}</Text>
-        </View>
+        </Animated.View>
       </View>
     </View>
   );

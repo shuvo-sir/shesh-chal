@@ -5,6 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 const BACKGROUNDS = {
   home: ['#0B1030', '#141039', '#21133E'],
+  arena: ['#0B1030', '#102B27', '#09151B'],
   table: ['#101D26', '#102B27', '#09151B'],
   plain: ['#0B1030', '#111735', '#151A3A'],
 } as const;
@@ -33,7 +34,7 @@ export function ScreenBackground({
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       >
-        {variant === 'table' ? (
+        {variant === 'table' || variant === 'arena' ? (
           <>
             <Path
               d="M-80 250 C50 110 350 110 480 250 M-80 550 C50 690 350 690 480 550"

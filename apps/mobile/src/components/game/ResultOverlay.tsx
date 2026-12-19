@@ -45,6 +45,10 @@ export function ResultOverlay({
   const { width } = useWindowDimensions();
   const reveal = useRef(new Animated.Value(0)).current;
   const winner = state.players.find((player) => player.id === state.winnerId);
+  const humanPlayer = state.players.find((player) => player.id === humanPlayerId);
+  const remainingCards = humanPlayer
+    ? humanPlayer.handCount ?? humanPlayer.hand.length
+    : undefined;
   const rankedPlayers = [...state.players].sort((first, second) => {
     if (first.id === state.winnerId) return -1;
     if (second.id === state.winnerId) return 1;
@@ -101,6 +105,16 @@ export function ResultOverlay({
               ? t('game.win')
               : t('online.playerWon', { name: winner?.name ?? '' })}
           </Text>
+          {iWon ? (
+            <Text style={styles.reason}>{t('game.winReason')}</Text>
+          ) : typeof remainingCards === 'number' ? (
+            <Text style={styles.reason}>
+              {t('game.lossReason', {
+                count: remainingCards,
+                name: winner?.name ?? '',
+              })}
+            </Text>
+          ) : null}
           <View style={styles.stats}>
             {rankedPlayers.map((player, index) => (
               <View key={player.id} style={styles.row}>
@@ -203,6 +217,7 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 64, marginBottom: spacing.sm },
   celebration: { color: colors.gold, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm, fontWeight: '700', letterSpacing: 1, marginBottom: spacing.xs, textTransform: 'uppercase' },
   title: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '800', fontSize: typography.sizes.xl, textAlign: 'center', marginBottom: spacing.lg, textShadowColor: 'rgba(255,211,106,0.24)', textShadowRadius: 12 },
+  reason: { color: colors.textSecondary, fontFamily: typography.fontFamilyBn, fontSize: typography.sizes.sm, textAlign: 'center', marginTop: -spacing.md, marginBottom: spacing.lg },
   stats: { width: '100%', marginBottom: spacing.lg },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   playerIdentity: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: spacing.xs },
