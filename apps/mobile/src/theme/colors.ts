@@ -3,11 +3,15 @@ export const colors = {
   bgDeep2: '#1A0F3D',
   bgCard: '#151A3A',
   bgElevated: '#1F2552',
+  glass: 'rgba(255,255,255,0.07)',
+  glassStrong: 'rgba(255,255,255,0.12)',
   textPrimary: '#F5F7FF',
   textSecondary: '#A9B0D6',
   textMuted: '#6B72A0',
   accent: '#F2C14E',
+  gold: '#FFD36A',
   accentDark: '#C99E2E',
+  goldDark: '#A9791F',
   success: '#219B59',
   danger: '#E53935',
   cardRed: '#E53935',
@@ -15,6 +19,7 @@ export const colors = {
   cardGreen: '#219B59',
   cardYellow: '#E8AC16',
   border: 'rgba(255,255,255,0.08)',
+  borderStrong: 'rgba(255,255,255,0.16)',
 } as const;
 
 export type AppColor = keyof typeof colors;

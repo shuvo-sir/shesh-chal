@@ -6,6 +6,7 @@ import { CardFace } from '../card/CardFace';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
+import { GlassPanel } from '../ui/GlassPanel';
 
 export function StormSelectorModal({
   lang,
@@ -18,9 +19,9 @@ export function StormSelectorModal({
 }) {
   const { t } = useTranslation();
   return (
-    <Modal transparent animationType="fade" visible>
+    <Modal transparent animationType="fade" visible onRequestClose={() => undefined}>
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        <GlassPanel style={styles.card} contentStyle={styles.cardContent}>
           <Text style={styles.title}>{t('game.stormPick')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={styles.row}>
@@ -32,14 +33,14 @@ export function StormSelectorModal({
                     triggerFeedback('storm', 'medium');
                     onSelect(card.id);
                   }}
-                  style={styles.slot}
+                  style={({ pressed }) => [styles.slot, pressed && styles.slotPressed]}
                 >
-                  <CardFace card={card} lang={lang} width={72} />
+                  <CardFace card={card} lang={lang} width={72} highlighted />
                 </Pressable>
               ))}
             </View>
           </ScrollView>
-        </View>
+        </GlassPanel>
       </View>
     </Modal>
   );
@@ -47,8 +48,10 @@ export function StormSelectorModal({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  card: { backgroundColor: colors.bgElevated, borderRadius: 20, padding: spacing.lg, width: '100%', maxWidth: 420 },
+  card: { width: '100%', maxWidth: 420 },
+  cardContent: { padding: spacing.lg },
   title: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.lg, fontWeight: '700', textAlign: 'center', marginBottom: spacing.md },
   row: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs },
-  slot: { marginRight: spacing.sm },
+  slot: { marginRight: spacing.sm, borderRadius: 12 },
+  slotPressed: { transform: [{ translateY: -8 }] },
 });

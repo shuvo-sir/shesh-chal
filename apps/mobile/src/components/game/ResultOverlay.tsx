@@ -8,6 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { GameState } from '@shesh-chal/engine';
 import { useTranslation } from 'react-i18next';
 import { triggerFeedback } from '../../services/feedback';
@@ -44,6 +45,11 @@ export function ResultOverlay({
   const { width } = useWindowDimensions();
   const reveal = useRef(new Animated.Value(0)).current;
   const winner = state.players.find((player) => player.id === state.winnerId);
+  const rankedPlayers = [...state.players].sort((first, second) => {
+    if (first.id === state.winnerId) return -1;
+    if (second.id === state.winnerId) return 1;
+    return (first.handCount ?? first.hand.length) - (second.handCount ?? second.hand.length);
+  });
   const iWon = state.winnerId === humanPlayerId;
   useEffect(() => {
     Animated.spring(reveal, {
@@ -82,17 +88,29 @@ export function ResultOverlay({
             },
           ]}
         >
+          <LinearGradient
+            pointerEvents="none"
+            colors={['#24234E', '#151A3A', '#10142F']}
+            style={StyleSheet.absoluteFill}
+          />
           {iWon ? <Confetti /> : null}
           <Text style={styles.emoji}>{iWon ? '🏆' : '🎴'}</Text>
+          {iWon && <Text style={styles.celebration}>{t('game.celebration')}</Text>}
           <Text style={styles.title}>
             {iWon
               ? t('game.win')
               : t('online.playerWon', { name: winner?.name ?? '' })}
           </Text>
           <View style={styles.stats}>
-            {state.players.map((player) => (
+            {rankedPlayers.map((player, index) => (
               <View key={player.id} style={styles.row}>
-                <Text style={styles.name}>{player.name}</Text>
+                <View style={styles.playerIdentity}>
+                  <Text style={[styles.rank, index === 0 && styles.winnerRank]}>
+                    {t('game.rank', { rank: index + 1 })}
+                  </Text>
+                  {index === 0 ? <Text style={styles.winnerMark}>♛</Text> : null}
+                  <Text style={styles.name}>{player.name}</Text>
+                </View>
                 <Text style={styles.count}>
                   {t('game.cardCount', {
                     count: player.handCount ?? player.hand.length,
@@ -180,12 +198,17 @@ function Confetti() {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  card: { backgroundColor: colors.bgElevated, borderRadius: 20, padding: spacing.xl, width: '100%', alignItems: 'center', overflow: 'hidden' },
+  card: { backgroundColor: colors.bgElevated, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,211,106,0.4)', padding: spacing.xl, width: '100%', alignItems: 'center', overflow: 'hidden', shadowColor: colors.gold, shadowOpacity: 0.18, shadowRadius: 24, elevation: 10 },
   confetti: { position: 'absolute', width: 7, height: 18, borderRadius: 2 },
   emoji: { fontSize: 64, marginBottom: spacing.sm },
-  title: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '800', fontSize: typography.sizes.xl, textAlign: 'center', marginBottom: spacing.lg },
+  celebration: { color: colors.gold, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm, fontWeight: '700', letterSpacing: 1, marginBottom: spacing.xs, textTransform: 'uppercase' },
+  title: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '800', fontSize: typography.sizes.xl, textAlign: 'center', marginBottom: spacing.lg, textShadowColor: 'rgba(255,211,106,0.24)', textShadowRadius: 12 },
   stats: { width: '100%', marginBottom: spacing.lg },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  playerIdentity: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: spacing.xs },
+  rank: { color: colors.textMuted, fontFamily: typography.fontFamilyEn, fontSize: typography.sizes.xs, width: 26 },
+  winnerRank: { color: colors.gold, fontWeight: '800' },
+  winnerMark: { color: colors.gold, fontSize: 16 },
   name: { color: colors.textPrimary, fontFamily: typography.fontFamilyBn, fontSize: typography.sizes.md },
   count: { color: colors.accent, fontFamily: typography.fontFamilyEn, fontSize: typography.sizes.md, fontWeight: '700' },
   reward: { color: colors.success, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.md, fontWeight: '700', marginBottom: spacing.sm },

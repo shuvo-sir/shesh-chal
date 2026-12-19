@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TFunction } from 'i18next';
 import { COLORS, COLOR_META, type Card } from '@shesh-chal/shared';
 import { isCardLegal } from '@shesh-chal/engine';
 import type { GameAction, PlayerView } from '@shesh-chal/engine';
+import { CardHandItem } from '../../src/components/card/CardHand';
 import { CardFace } from '../../src/components/card/CardFace';
 import { OpponentSeat } from '../../src/components/game/OpponentSeat';
 import { ResultOverlay } from '../../src/components/game/ResultOverlay';
@@ -37,9 +39,9 @@ export default function OnlineGameScreen() {
   const stopPresence = useRoomStore((state) => state.stopPresence);
   const matchReward = useOnlineGameStore((state) => state.matchReward);
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
   const lang = i18n.language;
   const { width, horizontalPadding, cardWidth, overlapFor, isLandscape } = useResponsive();
-  const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const gameId = params.gameId ?? roomGameId;
   const dismissToast = useCallback(() => setToast(null), []);
@@ -140,21 +142,6 @@ export default function OnlineGameScreen() {
       setToast(t('online.invalidMove'));
       return;
     }
-    triggerFeedback(
-      card.kind === 'wild' && card.action === 'storm'
-        ? 'storm'
-        : card.kind === 'wild' && card.action === 'handswap'
-          ? 'flip'
-          : card.kind === 'action' && card.action === 'reverse'
-            ? 'reverse'
-            : card.kind === 'action' && card.action === 'skip'
-              ? 'skip'
-              : card.kind === 'wild' && card.action === 'riddle'
-                ? 'click'
-                : 'play',
-      'medium',
-    );
-    setSelectedCard(card);
     act({ type: 'PLAY_CARD', playerId: myId, cardId: card.id });
   };
 
@@ -192,7 +179,7 @@ export default function OnlineGameScreen() {
   };
 
   return (
-    <View style={[styles.container, { width: Math.min(width, 1000) }]}>
+    <View style={[styles.container, { width: Math.min(width, 1000), paddingTop: Math.max(spacing.xl, insets.top + spacing.sm), paddingBottom: Math.max(spacing.xs, insets.bottom) }]}>
       <TableBackground />
       <View style={styles.header}>
         <Text style={styles.headerText}>{current?.id === myId ? t('game.yourTurn') : t('game.otherTurn', { name: current?.name ?? '' })}</Text>
@@ -214,7 +201,7 @@ export default function OnlineGameScreen() {
               key={player.id}
               player={player}
               isCurrent={current?.id === player.id}
-              offline={!player.connected}
+              isBot={false}
             />
           ))}
         </ScrollView>
@@ -232,7 +219,7 @@ export default function OnlineGameScreen() {
       {waitingForColor && (
         <View style={styles.actionPanel}>
           <Text style={styles.section}>{t('game.chooseColor')}</Text>
-          <View style={styles.row}>{COLORS.map((color) => <ActionButton key={color} label={t(`cards.${color}`)} disabled={busy} color={COLOR_META[color].hex} onPress={() => { act({ type: 'CHOOSE_COLOR', playerId: myId, color }); setSelectedCard(null); }} />)}</View>
+          <View style={styles.row}>{COLORS.map((color) => <ActionButton key={color} label={t(`cards.${color}`)} disabled={busy} color={COLOR_META[color].hex} onPress={() => act({ type: 'CHOOSE_COLOR', playerId: myId, color })} />)}</View>
         </View>
       )}
       {waitingForSwap && (
@@ -257,31 +244,26 @@ export default function OnlineGameScreen() {
           const selectable = Boolean(canPlay || waitingForStorm);
           const legal = Boolean((canPlay && legalCards.has(card.id)) || (waitingForStorm && pending.storm?.canSelect.includes(myId)));
           return (
-            <Pressable
+            <CardHandItem
               key={card.id}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !selectable || busy }}
-              disabled={!selectable || busy}
-              onPress={() => {
+              card={card}
+              lang={lang}
+              width={cardWidth}
+              dimmed={Boolean(canPlay && !legal)}
+              playable={canPlay ? legal : undefined}
+              canPlay={selectable && !busy}
+              legal={legal}
+              marginLeft={index > 0 ? -overlap : 0}
+              feedbackSound={waitingForStorm ? 'storm' : undefined}
+              onPlay={(selected) => {
                 if (waitingForStorm) {
-                  triggerFeedback('storm', 'medium');
-                  act({ type: 'STORM_SELECT', playerId: myId, cardId: card.id });
+                  act({ type: 'STORM_SELECT', playerId: myId, cardId: selected.id });
                   return;
                 }
-                if (!legal) {
-                  setToast(t('online.invalidMove'));
-                  return;
-                }
-                play(card);
+                play(selected);
               }}
-              style={[
-                styles.card,
-                index > 0 && { marginLeft: -overlap },
-                selectedCard?.id === card.id && styles.selected,
-              ]}
-            >
-              <CardFace card={card} lang={lang} width={cardWidth} dimmed={!legal} />
-            </Pressable>
+              onIllegalTap={() => setToast(t('online.invalidMove'))}
+            />
           );
         })}
       </ScrollView>
@@ -385,7 +367,7 @@ function phaseLabel(phase: PlayerView['phase'], t: TFunction): string {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep, paddingTop: spacing.xl },
+  container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgDeep, padding: spacing.xl },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   headerText: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm },
@@ -396,8 +378,6 @@ const styles = StyleSheet.create({
   activeColor: { color: colors.textSecondary },
   reward: { color: colors.accent, fontWeight: '700' },
   hand: { alignItems: 'flex-end', paddingVertical: spacing.md },
-  card: {},
-  selected: { transform: [{ translateY: -10 }] },
   dim: { opacity: 0.45 },
   actionPanel: { alignItems: 'center', padding: spacing.sm, gap: spacing.xs },
   section: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, marginBottom: spacing.xs },

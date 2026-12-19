@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { COLOR_META, type Card } from '@shesh-chal/shared';
 import { useTranslation } from 'react-i18next';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -15,6 +16,7 @@ interface Props {
   width?: number;
   dimmed?: boolean;
   highlighted?: boolean;
+  playable?: boolean;
 }
 
 function cardSymbol(card: Card, lang: string): string {
@@ -41,12 +43,24 @@ function actionKey(card: Card): string {
   return '';
 }
 
+function blend(hex: string, target: string, amount: number): string {
+  const channel = (offset: number) => {
+    const sourceValue = Number.parseInt(hex.slice(offset, offset + 2), 16);
+    const targetValue = Number.parseInt(target.slice(offset, offset + 2), 16);
+    return Math.round(sourceValue + (targetValue - sourceValue) * amount)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
 function CardFaceComponent({
   card,
   lang,
   width: requestedWidth,
   dimmed = false,
   highlighted = false,
+  playable,
 }: Props) {
   const { t } = useTranslation();
   const { cardWidth: responsiveCardWidth } = useResponsive();
@@ -59,12 +73,20 @@ function CardFaceComponent({
       : '#1A1A1A';
   const symbol = cardSymbol(card, lang);
   const colorLabel = card.kind === 'wild' ? t('cards.wild') : t(`cards.${card.color}`);
-  const description =
+  const cardDescription =
     card.kind === 'number'
       ? t('cards.numberCard', { color: colorLabel, value: symbol })
       : t('cards.played', {
           card: `${colorLabel} ${t(`cards.${actionKey(card)}`)}`,
         });
+  const description = [
+    cardDescription,
+    playable === undefined
+      ? null
+      : t(playable ? 'cards.playable' : 'cards.unplayable'),
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <View
@@ -78,6 +100,17 @@ function CardFaceComponent({
         dimmed && styles.dimmed,
       ]}
     >
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          blend(bg, '#FFFFFF', 0.2),
+          bg,
+          blend(bg, '#000000', 0.3),
+        ]}
+        locations={[0, 0.48, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <View pointerEvents="none" style={styles.innerFrame} />
       {card.kind === 'wild' ? (
         <View style={styles.wildBar}>
           {['#E53935', '#2475D5', '#219B59', '#E8AC16'].map((color) => (
@@ -90,6 +123,17 @@ function CardFaceComponent({
         action={card.kind === 'number' ? undefined : card.action}
         width={width}
       />
+      {card.kind !== 'number' && width >= 70 ? (
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.actionName,
+            { color: fg, fontSize: Math.max(9, width * 0.115) },
+          ]}
+        >
+          {t(`cards.${actionKey(card)}`)}
+        </Text>
+      ) : null}
       <Text style={[styles.cornerTop, { color: fg, fontSize: width * 0.19 }]}>
         {symbol}
       </Text>
@@ -118,6 +162,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
+  },
+  innerFrame: {
+    ...StyleSheet.absoluteFill,
+    margin: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
   highlighted: {
     borderColor: colors.accent,
@@ -151,4 +202,14 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '180deg' }],
   },
   center: { fontWeight: '700', fontFamily: typography.fontFamilyBnBold },
+  actionName: {
+    position: 'absolute',
+    bottom: '19%',
+    maxWidth: '84%',
+    textAlign: 'center',
+    fontFamily: typography.fontFamilyBnBold,
+    fontWeight: '700',
+    textShadowColor: 'rgba(0,0,0,0.38)',
+    textShadowRadius: 3,
+  },
 });

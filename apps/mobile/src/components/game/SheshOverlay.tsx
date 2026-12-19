@@ -60,6 +60,14 @@ export function SheshOverlay({
             onAction();
           }}
         >
+          <View style={styles.timerTrack}>
+            <View
+              style={[
+                styles.timerFill,
+                { width: `${(secondsLeft / 2.5) * 100}%` },
+              ]}
+            />
+          </View>
           <Text style={[styles.buttonText, { color: textColor }]}>
             {isCatch ? t('game.catch') : t('game.shesh')}
           </Text>
@@ -69,7 +77,7 @@ export function SheshOverlay({
             </Text>
           )}
           <Text style={[styles.timer, { color: textColor }]}>
-              {t('game.seconds', { count: Number(secondsLeft.toFixed(1)) })}
+            {t('game.seconds', { count: Number(secondsLeft.toFixed(1)) })}
           </Text>
         </Pressable>
       </Animated.View>
@@ -79,7 +87,9 @@ export function SheshOverlay({
 
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
-  button: { borderRadius: 999, paddingVertical: spacing.xl, paddingHorizontal: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', elevation: 12 },
+  button: { minWidth: 210, borderRadius: 999, paddingVertical: spacing.xl, paddingHorizontal: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', elevation: 12 },
+  timerTrack: { width: '100%', height: 4, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)', marginBottom: spacing.sm, overflow: 'hidden' },
+  timerFill: { height: '100%', backgroundColor: '#FFFFFF', borderRadius: 3 },
   buttonText: { fontFamily: typography.fontFamilyBnBold, fontWeight: '800', fontSize: 32 },
   subText: { fontFamily: typography.fontFamilyBnBold, fontSize: typography.sizes.sm, fontWeight: '700', marginTop: 4 },
   timer: { fontSize: typography.sizes.sm, fontFamily: typography.fontFamilyEn, marginTop: 4, fontWeight: '700' },

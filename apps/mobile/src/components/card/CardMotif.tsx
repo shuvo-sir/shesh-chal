@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignSelf: 'center',
     top: '26%',
-    opacity: 0.22,
+    opacity: 0.34,
   },
 });
 

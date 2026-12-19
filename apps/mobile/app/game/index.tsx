@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasAnyLegalMove } from '@shesh-chal/engine';
 import type { GameAction } from '@shesh-chal/engine';
 import { useGameStore } from '../../src/state/gameStore';
@@ -26,11 +27,13 @@ import { typography } from '../../src/theme/typography';
 export default function GameScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
   const lang = i18n.language;
   const { width, isLandscape, horizontalPadding } = useResponsive();
   const [toast, setToast] = useState<string | null>(null);
   const state = useGameStore((store) => store.state);
   const humanPlayerId = useGameStore((store) => store.humanPlayerId);
+  const botDifficulty = useGameStore((store) => store.difficulty);
   const apply = useGameStore((store) => store.apply);
   const startNewGame = useGameStore((store) => store.startNewGame);
   const settings = useSettingsStore();
@@ -124,7 +127,7 @@ export default function GameScreen() {
       : undefined;
 
   return (
-    <View style={[styles.container, { width: Math.min(width, 1000) }]}>
+    <View style={[styles.container, { width: Math.min(width, 1000), paddingTop: Math.max(spacing.xl, insets.top + spacing.sm) }]}>
       <TableBackground />
       <View style={styles.header}>
         <Text style={styles.turnLabel}>
@@ -164,7 +167,8 @@ export default function GameScreen() {
             key={opponent.id}
             player={opponent}
             isCurrent={currentPlayer.id === opponent.id}
-            offline
+            isBot={opponent.id.startsWith('bot')}
+            difficulty={botDifficulty}
           />
         ))}
       </ScrollView>
@@ -206,6 +210,7 @@ export default function GameScreen() {
             cardId: card.id,
           });
         }}
+        onIllegalTap={() => setToast(t('game.cardNotPlayable'))}
       />
       {isColorChooser && (
         <ColorPickerModal
@@ -303,7 +308,7 @@ export default function GameScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep, paddingTop: spacing.xl },
+  container: { flex: 1, alignSelf: 'center', backgroundColor: colors.bgDeep },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgDeep },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   turnLabel: { color: colors.textPrimary, fontFamily: typography.fontFamilyBnBold, fontWeight: '700', fontSize: typography.sizes.md },

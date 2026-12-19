@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLOR_META, type Card, type CardColor } from '@shesh-chal/shared';
 import { useTranslation } from 'react-i18next';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -32,7 +33,24 @@ function DrawDiscardPileComponent({
   const pileWidth = Math.round(cardWidth * 1.04);
   const colorMeta = COLOR_META[activeColor];
   const movement = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0)).current;
   const previousCount = useRef(drawCount);
+
+  useEffect(() => {
+    if (!canDraw) {
+      pulse.stopAnimation();
+      pulse.setValue(0);
+      return;
+    }
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: true }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [canDraw, pulse]);
 
   useEffect(() => {
     if (previousCount.current === drawCount) return;
@@ -57,7 +75,7 @@ function DrawDiscardPileComponent({
       <View style={styles.piles}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${t('game.draw')} · ${t('game.cardCount', { count: drawCount })}`}
+          accessibilityLabel={`${t('game.draw')} · ${t('game.cardCount', { count: drawCount })} · ${canDraw ? t('game.tapToDraw') : ''}`}
           accessibilityState={{ disabled: !canDraw }}
           onPress={() => {
             if (!canDraw) return;
@@ -65,13 +83,21 @@ function DrawDiscardPileComponent({
             onDraw();
           }}
           disabled={!canDraw}
-          style={({ pressed }) => [
-            styles.pile,
-            canDraw && styles.pileActive,
-            pressed && canDraw && styles.pressed,
-          ]}
+          style={({ pressed }) => [styles.pile, pressed && canDraw && styles.pressed]}
         >
           <View style={styles.stackWrap}>
+            {canDraw ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.pulseRing,
+                  {
+                    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.95] }),
+                    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1.1] }) }],
+                  },
+                ]}
+              />
+            ) : null}
             <Animated.View
               style={{
                 transform: [
@@ -86,31 +112,38 @@ function DrawDiscardPileComponent({
             >
               <CardBack width={pileWidth} />
             </Animated.View>
-            {canDraw ? (
-              <View style={styles.tapHint}>
-                <Text style={styles.tapHintText}>{t('game.draw')}</Text>
-              </View>
-            ) : null}
           </View>
-          <Text style={styles.countLabel}>
-            {t('game.draw')} · {drawCount}
-          </Text>
+          <View style={styles.drawHint}>
+            <MaterialCommunityIcons
+              name={canDraw ? 'arrow-up-bold' : 'layers-outline'}
+              size={16}
+              color={canDraw ? colors.gold : colors.textMuted}
+            />
+            <Text style={[styles.countLabel, canDraw && styles.drawHintActive]}>
+              {canDraw ? t('game.tapToDraw') : t('game.drawPileLabel')} · {drawCount}
+            </Text>
+          </View>
         </Pressable>
         <View style={styles.pile}>
-          <CardFace card={topDiscard} lang={lang} width={pileWidth} />
-          <Text style={styles.countLabel}>{t('game.discard')}</Text>
+          <View
+            style={[
+              styles.discardGlow,
+              { borderColor: colorMeta.hex, shadowColor: colorMeta.hex },
+            ]}
+          >
+            <CardFace card={topDiscard} lang={lang} width={pileWidth} />
+          </View>
+          <Text style={styles.countLabel}>
+            {t('game.discardPileLabel')}
+          </Text>
         </View>
       </View>
-      <View
-        accessibilityLabel={t('game.activeColor', { color: t(`cards.${activeColor}`) })}
-        style={[
-          styles.activeColor,
-          { backgroundColor: colorMeta.hex, borderColor: colorMeta.hex },
-        ]}
-      >
-        <Text style={styles.activeColorText}>
-          {t(`cards.${activeColor}`)}
-        </Text>
+      <View style={styles.colorStatus} accessibilityLabel={t('game.activeColor', { color: t(`cards.${activeColor}`) })}>
+        <Text style={styles.colorEyebrow}>{t('game.activeColorLabel')}</Text>
+        <View style={[styles.activeColor, { borderColor: colorMeta.hex }]}>
+          <View style={[styles.colorDot, { backgroundColor: colorMeta.hex }]} />
+          <Text style={styles.activeColorText}>{t(`cards.${activeColor}`)}</Text>
+        </View>
       </View>
     </View>
   );
@@ -122,43 +155,58 @@ const styles = StyleSheet.create({
   wrap: { alignItems: 'center' },
   piles: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
   pile: { alignItems: 'center' },
-  pileActive: { opacity: 1 },
   pressed: { transform: [{ scale: 0.96 }] },
-  stackWrap: { position: 'relative' },
-  tapHint: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
+  stackWrap: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    borderRadius: 10,
   },
-  tapHintText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14,
-    letterSpacing: 1,
+  pulseRing: {
+    position: 'absolute',
+    width: '110%',
+    height: '106%',
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: colors.gold,
+    shadowColor: colors.gold,
+    shadowRadius: 13,
+    shadowOpacity: 0.65,
+    elevation: 8,
   },
+  drawHint: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
   countLabel: {
-    marginTop: 4,
     color: colors.textSecondary,
     fontSize: typography.sizes.xs,
     fontFamily: typography.fontFamilyEn,
+    textAlign: 'center',
   },
+  drawHintActive: { color: colors.gold, fontFamily: typography.fontFamilyBnBold, fontWeight: '700' },
+  discardGlow: {
+    padding: 2,
+    borderWidth: 2,
+    borderRadius: 14,
+    shadowOpacity: 0.58,
+    shadowRadius: 11,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 6,
+  },
+  colorStatus: { alignItems: 'center', marginTop: spacing.md, gap: spacing.xs },
+  colorEyebrow: { color: colors.textMuted, fontFamily: typography.fontFamilyEn, fontSize: 9, letterSpacing: 1.4 },
   activeColor: {
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: 999,
-    borderWidth: 2,
+    borderWidth: 1,
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
   activeColorText: {
-    color: '#FFFFFF',
+    color: colors.textPrimary,
     fontSize: typography.sizes.sm,
     fontFamily: typography.fontFamilyBnBold,
     fontWeight: '700',
   },
+  colorDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.65)' },
 });

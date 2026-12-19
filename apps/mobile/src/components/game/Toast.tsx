@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { triggerFeedback } from '../../services/feedback';
 import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
@@ -17,8 +19,9 @@ export function Toast({
   message,
   kind = 'info',
   onDismiss,
-  duration = 2400,
+  duration = 1800,
 }: ToastProps) {
+  const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(-24)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
@@ -74,12 +77,18 @@ export function Toast({
       accessibilityRole="alert"
       style={[
         styles.toast,
-        kind === 'error' && styles.error,
-        kind === 'success' && styles.success,
+        { top: insets.top + 10 },
+        kind === 'error' && styles.errorBorder,
+        kind === 'success' && styles.successBorder,
         { opacity, transform: [{ translateY }] },
       ]}
     >
-      <Text style={styles.message}>{message}</Text>
+      <LinearGradient
+        colors={kind === 'error' ? ['rgba(229,57,53,0.2)', 'rgba(25,27,58,0.96)'] : ['rgba(255,211,106,0.2)', 'rgba(25,27,58,0.96)']}
+        style={styles.glass}
+      >
+        <Text style={styles.message}>{message}</Text>
+      </LinearGradient>
     </Animated.View>
   );
 }
@@ -87,20 +96,19 @@ export function Toast({
 const styles = StyleSheet.create({
   toast: {
     position: 'absolute',
-    top: 12,
     left: 16,
     right: 16,
     zIndex: 20,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     backgroundColor: colors.bgElevated,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    overflow: 'hidden',
     elevation: 8,
   },
-  error: { borderColor: colors.cardRed },
-  success: { borderColor: colors.success },
+  glass: { paddingHorizontal: 16, paddingVertical: 12 },
+  errorBorder: { borderColor: colors.cardRed },
+  successBorder: { borderColor: colors.gold },
   message: {
     color: colors.textPrimary,
     fontFamily: typography.fontFamilyBn,
